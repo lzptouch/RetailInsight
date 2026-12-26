@@ -162,6 +162,9 @@ def stage_reports() -> None:
     log.info("[reports] rule network: %s", charts.rule_network(rules, top_n=18))
 
     export_excel(core)
+    # P1-3 挽留名单：结构化触达产物（券面额规则表驱动），决策报告 S1 引用
+    from retailinsight.reports.retention import run_retention
+    run_retention()
 
 
 def stage_dashboard(port: int = 8501) -> None:

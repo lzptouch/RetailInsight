@@ -27,7 +27,7 @@ def _kpis():
         "model_rf_auc": 0.83, "model_rf_gain": 0.0316,
         "model_selection_reason": "random_forest 同时满足 AUC ≥ 基线+0.03 与最高 KS",
         "model_verdict_paragraph": "主模型由验收线自动选出：**随机森林（RandomForest）**。",
-        "threshold_action": 0.28, "threshold_high": 0.63,
+        "threshold_action": 0.28, "threshold_high": 0.63, "n_retention": 16449,
         "cluster_space": "rfm3", "cluster_k": 4, "cluster_silhouette": 0.4165,
         "cluster_ari": 0.1339, "cluster_oracle": -0.0563, "cluster_reached": True,
         "n_registered": 36000, "n_first_buy": 35650, "n_repeat": 25485,

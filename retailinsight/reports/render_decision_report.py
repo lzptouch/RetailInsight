@@ -201,6 +201,12 @@ def collect_kpis() -> dict:
         th = m.get("thresholds", {})
         k["threshold_action"] = _round4(th.get("action"))
         k["threshold_high"] = _round4(th.get("high"))
+        # P1-3：S1 触达名单已结构化为 reports/挽留名单_<数据截止日>.csv（retention.py），
+        # 这里回填名单规模供报告引用；阈值缺失时容错为 "-"
+        try:
+            k["n_retention"] = int((churn["churn_prob"] >= float(th["action"])).sum())
+        except (KeyError, TypeError, ValueError):
+            k["n_retention"] = "-"
         k["model_verdict_paragraph"] = _verdict_paragraph(k, m)
     else:
         for key in ["model_backend", "model_name", "model_name_raw", "model_auc",
@@ -209,7 +215,7 @@ def collect_kpis() -> dict:
                     "model_lift", "model_capture",
                     "model_base_rate", "model_lift_upper", "model_n_features",
                     "model_cohorts", "model_valid_cohort", "model_test_cohort",
-                    "threshold_action", "threshold_high",
+                    "threshold_action", "threshold_high", "n_retention",
                     "model_gbdt_auc", "model_gbdt_gain", "model_gbdt_ks",
                     "model_rf_auc", "model_rf_gain", "model_selection_reason",
                     "model_verdict_paragraph"]:
