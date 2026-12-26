@@ -21,7 +21,13 @@ import logging
 import pandas as pd
 
 from retailinsight.etl import clean
-from retailinsight.etl.quality import build_quality_report, missing_rates, write_quality_report
+from retailinsight.etl.quality import (
+    archive_quality_report,
+    build_quality_report,
+    check_quality_gates,
+    missing_rates,
+    write_quality_report,
+)
 from retailinsight.io.loader import (
     derive_txn_month,
     optimize_dtypes,
@@ -151,9 +157,19 @@ def run_etl(since: str | None = None) -> dict:
 
     report = build_quality_report(before, after, details)
     # 增量报告写独立文件（数据质量报告_增量_<since>.md/json/html）：
-    # 它只描述本次切片，覆盖全量报告会让缺失率表退化成单行（守卫测试 v3.4 会红）
-    path = write_quality_report(
-        report, path=(QUALITY_DIR / f"数据质量报告_增量_{since}.md") if since else None)
+    # 它只描述本次切片，覆盖全量报告会让缺失率表退化成单行（守卫测试 v3.4 会红）。
+    # 路径显式传入（不依赖 write_quality_report 的默认参数）——沙盒测试只需
+    # patch 本模块的 QUALITY_DIR，行为即可完全隔离。
+    out_path = ((QUALITY_DIR / f"数据质量报告_增量_{since}.md") if since
+                else (QUALITY_DIR / "数据质量报告.md"))
+    path = write_quality_report(report, path=out_path)
+    # P1-2 质量门禁：低于可交付下限即抛 QualityGateError（etl 非零退出）。
+    # 顺序刻意是「先写报告、再归档、最后卡门禁」——报告与历史快照是事故排查
+    # 证据（失败的批次同样归档），必须留下来。
+    archived = archive_quality_report(report, quality_dir=QUALITY_DIR)
+    log.info("[etl] 质量报告已归档 -> %s", archived)
+    check_quality_gates(report)
+    log.info("[etl] 质量门禁通过")
     log.info("[etl] before=%s", before)
     log.info("[etl] after=%s", after)
     log.info("[etl] 明细分区目录 -> %s", ITEMS_DIR)

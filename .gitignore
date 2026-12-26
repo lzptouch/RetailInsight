@@ -30,5 +30,7 @@ htmlcov/
 !/reports/metrics/
 !/reports/quality/
 /reports/quality/*.html
+# quality/history/ 是按运行时间戳归档的质量快照（P1-2）：运行期产物，会无限增长，不入库。
+/reports/quality/history/
 
 .DS_Store
