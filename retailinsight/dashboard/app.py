@@ -58,7 +58,7 @@ with tab1:
     c1.metric("分析会员数", f"{len(rfm):,}")
     c2.metric("总净消费额（万元）", f"{rfm['monetary'].sum() / 1e4:,.1f}")
     c3.metric("人均消费（元）", f"{rfm['monetary'].mean():,.0f}")
-    c4.metric("人均消费频次（天）", f"{rfm['frequency'].mean():.1f}")
+    c4.metric("人均消费频次（次）", f"{rfm['frequency'].mean():.1f}")
 
     st.subheader("月度 GMV 趋势（含环比/同比）")
     monthly = load("mart_monthly")
@@ -105,6 +105,7 @@ with tab2:
         fig = px.scatter(
             plot_df, x="recency_days", y="monetary", color=color_col,
             size="frequency", hover_name="member_id",
+            custom_data=["member_id"],   # 显式声明：选点事件按 member_id 下钻（见 drilldown.py）
             hover_data={"客群": True, "recency_days": ":,.0f",
                         "monetary": ":,.0f", "frequency": ":,.0f"},
             log_y=True,
@@ -121,11 +122,12 @@ with tab2:
 
     with right:
         st.subheader("会员下钻详情")
+        from retailinsight.dashboard.drilldown import picked_member_id
         picked = None
         sel = (event or {}).get("selection", {}) if event else {}
         points = sel.get("points", []) if isinstance(sel, dict) else []
         if points:
-            mid = points[0].get("customdata")
+            mid = picked_member_id(points[0])
             if mid is not None:
                 picked = view[view["member_id"] == mid].head(1)
 
