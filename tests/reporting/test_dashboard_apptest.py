@@ -57,10 +57,10 @@ def test_app_runs_without_exception(marts):
     assert not at.exception, f"看板首屏报错：{at.exception}"
 
 
-def test_four_tabs_are_rendered(marts):
+def test_five_tabs_are_rendered(marts):
     at = _run()
     labels = [t.label for t in at.tabs]
-    assert labels == ["经营驾驶舱", "客群分析", "商品洞察", "流失预警"]
+    assert labels == ["经营驾驶舱", "客群分析", "商品洞察", "流失预警", "自助明细"]
 
 
 def test_kpi_metrics_match_data(marts):
@@ -111,6 +111,35 @@ def test_first_screen_timing_is_reported(marts):
     at = _run()
     infos = " ".join(i.value for i in at.info)
     assert "秒" in infos and "验收线 3 秒" in infos
+
+
+def test_self_service_tab_filters_and_export(marts):
+    """P1-5 自助明细页：门店 × 客群筛选生效、行数联动、CSV 导出按钮存在。"""
+    at = _run()
+    assert not at.exception
+    metric_labels = [m.label for m in at.metric]
+    assert "筛选结果行数" in metric_labels
+    # 会员明细是默认数据源；收窄门店筛选后行数必须严格减少
+    # （不假设收窄后 >0：抽样小表里某个门店/客群可能恰好无行，那是数据事实不是缺陷）
+    store_widget = next(ms for ms in at.multiselect if ms.label == "门店")
+    full_rows = int(next(m for m in at.metric if m.label == "筛选结果行数").value.replace(",", ""))
+    store_widget.set_value(store_widget.options[:1]).run()
+    narrow_rows = int(next(m for m in at.metric if m.label == "筛选结果行数").value.replace(",", ""))
+    assert narrow_rows < full_rows
+    assert any(b.label == "导出筛选结果 CSV" for b in at.download_button)
+
+
+def test_self_service_monthly_source(marts):
+    """切到月度经营数据源：月份筛选生效（默认全选 = 不截断）。"""
+    at = _run()
+    at.radio[0].set_value("月度经营（mart_monthly）").run()
+    assert not at.exception
+    month_widget = next(ms for ms in at.multiselect if ms.label == "月份")
+    full_rows = int(next(m for m in at.metric if m.label == "筛选结果行数").value.replace(",", ""))
+    assert full_rows == len(month_widget.options)          # 默认全选 = 整表
+    month_widget.set_value(month_widget.options[:1]).run()
+    narrow_rows = int(next(m for m in at.metric if m.label == "筛选结果行数").value.replace(",", ""))
+    assert narrow_rows == 1
 
 
 def test_dashboard_does_not_write_to_real_marts(marts):

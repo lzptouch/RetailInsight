@@ -1,4 +1,4 @@
-"""Streamlit 看板：经营驾驶舱 / 客群分析 / 商品洞察 / 流失预警。
+"""Streamlit 看板：经营驾驶舱 / 客群分析 / 商品洞察 / 流失预警 / 自助明细。
 
 启动：.venv/bin/streamlit run retailinsight/dashboard/app.py
 数据源只读 data/marts/，不在看板里重算指标（口径单一真相源在 retailinsight/features）。
@@ -45,7 +45,8 @@ def load_optional(name: str) -> pd.DataFrame | None:
 
 
 st.title("RetailInsight · 商超会员用户画像看板")
-tab1, tab2, tab3, tab4 = st.tabs(["经营驾驶舱", "客群分析", "商品洞察", "流失预警"])
+tab1, tab2, tab3, tab4, tab5 = st.tabs(
+    ["经营驾驶舱", "客群分析", "商品洞察", "流失预警", "自助明细"])
 
 # 首屏计时（放在标题之后、内容之前取一个中间值，最终值在脚本末尾刷新）
 _st = st.sidebar.empty()
@@ -202,6 +203,32 @@ with tab4:
         dist = churn["top_shap_feature"].value_counts().head(15).rename_axis("特征").reset_index(
             name="会员数")
         st.bar_chart(dist.set_index("特征")["会员数"])
+
+with tab5:
+    # P1-5 自助明细：门店 × 月份 × 客群 筛选 mart 明细 + CSV 导出。
+    # 口径纪律：只读 marts 不重算；会员级表没有月份维度（月份是月度经营表的轴），
+    # 因此按数据源分两套筛选——「自助」的边界是「mart 里有什么就筛什么」。
+    st.subheader("自助明细查询")
+    st.caption("按门店 / 客群 / 月份筛选 mart 明细，可导出 CSV；数据与 `data/marts` 完全一致（只读不重算）。")
+    src = st.radio("数据源", ["会员明细（mart_member_profile）", "月度经营（mart_monthly）"],
+                   horizontal=True)
+    if src.startswith("会员"):
+        prof = load("mart_member_profile")
+        stores = sorted(prof["store_id"].dropna().unique())
+        segs = sorted(prof["rfm_segment"].dropna().unique())
+        f_store = st.multiselect("门店", stores, default=stores)
+        f_seg = st.multiselect("客群", segs, default=segs)
+        view = prof[prof["store_id"].isin(f_store) & prof["rfm_segment"].isin(f_seg)]
+    else:
+        monthly = load("mart_monthly").assign(month=lambda d: d["month"].astype(str))
+        months = monthly["month"].tolist()
+        f_month = st.multiselect("月份", months, default=months)
+        view = monthly[monthly["month"].isin(f_month)]
+
+    st.metric("筛选结果行数", f"{len(view):,}")
+    st.dataframe(view, use_container_width=True)
+    st.download_button("导出筛选结果 CSV", view.to_csv(index=False),
+                       "mart_detail.csv", "text/csv")
 
 # ---- 首屏耗时展示（计划 §11 W5：首屏 < 3 秒）----
 _elapsed = time.perf_counter() - _T0
