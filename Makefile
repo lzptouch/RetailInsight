@@ -2,7 +2,7 @@ PY ?= python
 SCALE ?= 0.3
 PORT ?= 8501
 
-.PHONY: install gen etl rfm rules rules_sku rules_store churn profile cluster \
+.PHONY: install gen etl rfm rules rules_sku rules_store churn uplift profile cluster \
         warehouse reports report cards segment_compare dashboard all test cov lint format clean
 
 # 主依赖已包含全链路必需的 duckdb / plotly / shap（v3.4 修复漏声明）；
@@ -30,6 +30,9 @@ rules_store:
 
 churn:
 	$(PY) -m retailinsight.cli run --stage churn
+
+uplift:
+	$(PY) -m retailinsight.cli run --stage uplift
 
 profile:
 	$(PY) -m retailinsight.cli run --stage profile

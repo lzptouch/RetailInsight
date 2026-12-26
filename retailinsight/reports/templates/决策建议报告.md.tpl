@@ -46,6 +46,7 @@
   （`N_高危={{n_high_risk}}`，取自 `mart_churn_score` 中 `risk_level=="高"`）
 - **假设**：触达率 {{s1_touch}}（**假设值**）；挽回率 {{s1_save_lo}}~{{s1_save_hi}}（**假设值**，需 A/B 验证）；月均消费恢复到 {{s1_arpu_m}} 元（**假设值**，高危客群历史人均月消费仅 {{high_risk_arpu_month}} 元）
 - **名单已结构化产出**：`reports/挽留名单_<数据截止日>.csv` 共 **{{n_retention}}** 人（`churn_prob ≥ action 阈值 {{threshold_action}}`，含风险层、CLV 档与建议券面额，券面额为规则表驱动的**假设值**），可直接对接投放系统
+- **仿真预检（合成数据埋点实证）**：{{uplift_verdict}}（`metrics_uplift.json`，半群发券仿真；验证 S1 参数合理性，不能替代真实 A/B）
 - **验证方式**：触达组 vs 对照组的 90 天复购率差异，周期 2 个月
 
 **S2 重要价值客户防流失（对应 F5）**

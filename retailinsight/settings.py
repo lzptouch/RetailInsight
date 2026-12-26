@@ -42,6 +42,7 @@ def _env_float(name: str, default: float) -> float:
 METRICS_CHURN_JSON = METRICS_DIR / "metrics_churn.json"
 METRICS_CLUSTER_JSON = METRICS_DIR / "metrics_cluster.json"
 METRICS_CLV_JSON = METRICS_DIR / "metrics_clv.json"
+METRICS_UPLIFT_JSON = METRICS_DIR / "metrics_uplift.json"   # P1-4 uplift 仿真（挽留增益实证）
 
 # ---- 集市层产物路径（单一真相源：其他地方一律引用这些常量，不手写文件名）----
 MART_RFM = MARTS_DIR / "mart_rfm.parquet"

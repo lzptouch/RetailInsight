@@ -109,7 +109,7 @@ make install                  # 等价于 pip install -e ".[dev]"
 # 2) macOS 上若 lightgbm 报 libomp 缺失（会降级为 sklearn HistGB，指标略低）
 python scripts/fix_lightgbm_dylib.py
 
-# 3) 一键跑通全链路（14 个 stage，约 2.5 分钟）
+# 3) 一键跑通全链路（15 个 stage，约 2.5 分钟）
 make all
 # 或：python -m retailinsight.cli run --stage all --scale 0.3
 # stage：gen etl rfm cluster rules rules_sku rules_store churn

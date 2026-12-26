@@ -158,6 +158,14 @@ def collect_kpis() -> dict:
     k["high_risk_arpu"] = round(float(churn.loc[churn["risk_level"] == "高", "monetary"].mean()), 1)
     # 高危会员的历史人均月消费（S1 的假设值要拿它做参照，说明「恢复到 100 元」意味着什么）
     k["high_risk_arpu_month"] = round(k["high_risk_arpu"] / 24.0, 1)
+    # P1-4：uplift 仿真结论（metrics_uplift.json 缺失时容错 "-"——
+    # 旧数据没重新跑 gen 埋点时即该情形）
+    from retailinsight.settings import METRICS_UPLIFT_JSON
+    if METRICS_UPLIFT_JSON.exists():
+        u = json.loads(METRICS_UPLIFT_JSON.read_text(encoding="utf-8"))
+        k["uplift_verdict"] = u.get("conclusion", "-")
+    else:
+        k["uplift_verdict"] = "-"
     metrics_path = METRICS_CHURN_JSON
     if metrics_path.exists():
         m = json.loads(metrics_path.read_text(encoding="utf-8"))
@@ -216,6 +224,7 @@ def collect_kpis() -> dict:
                     "model_base_rate", "model_lift_upper", "model_n_features",
                     "model_cohorts", "model_valid_cohort", "model_test_cohort",
                     "threshold_action", "threshold_high", "n_retention",
+                    "uplift_verdict",
                     "model_gbdt_auc", "model_gbdt_gain", "model_gbdt_ks",
                     "model_rf_auc", "model_rf_gain", "model_selection_reason",
                     "model_verdict_paragraph"]:

@@ -53,7 +53,7 @@
 ## 四、CLI 契约（`retailinsight/cli.py:161-174`）
 
 ```
-python -m retailinsight.cli run --stage <15选1|all>
+python -m retailinsight.cli run --stage <16选1|all>
     [--scale 0.3] [--seed 42] [--port 8501]
     [--members N]      # 覆盖 scale 计算的会员数
     [--chunk-size N]   # gen 分块大小（会员数/块），大规模必需
@@ -61,7 +61,7 @@ python -m retailinsight.cli run --stage <15选1|all>
     [--since YYYY-MM]  # etl 专用：增量模式，只重跑该月及以后的明细分区
 ```
 
-- `--stage all` = `ALL_STAGES`（14 个，dashboard 被 `INTERACTIVE_STAGES` 排除）。
+- `--stage all` = `ALL_STAGES`（15 个，dashboard 被 `INTERACTIVE_STAGES` 排除）；`uplift`（P1-4 半群发券仿真）排在 churn 后，依赖 mart_churn_score。
 - 每个 stage 开始/结束打 INFO 日志（`stage=X start/done elapsed=Ns`，v3.7 起从 print 改为 logging）。
 - `--since` 约束：合法月份格式（`YYYY-MM` 且 01~12），非法值 CLI 非零退出；增量跑与全量跑的 interim 产物逐行一致（守卫测试 `test_v37_incremental_etl.py` 断言）。增量省的是旧分区的清洗计算与明细重写；去重与 outlier 阈值仍基于全量 raw 计算（全局口径参数不能按切片重算）。跑完须重跑 rfm 及后续 stage 刷新 marts（WARNING 留痕）。
 - `--reuse-model` 约束：仅当 `data/models/churn_gbdt_<训练窗口>.pkl` 存在且窗口匹配时生效；基线模型（LR/RF）仍重训、指标照常回算，`model_reused` 字段如实记录。

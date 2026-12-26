@@ -46,6 +46,20 @@ CITIES = [("上海", "一线"), ("北京", "一线"), ("广州", "一线"), ("�
           ("绵阳", "三线"), ("洛阳", "三线"), ("宜昌", "三线"), ("柳州", "三线"), ("保定", "三线")]
 
 
+#: 券响应率先验（v3.7 P1-4 uplift 仿真埋点，与 `_persona` 同性质 ——
+#: 只用于 uplift 仿真对照，**不参与任何特征工程**）。
+#: 促销/价格导向人群响应率高、品质/便利导向低，是营销学常识级先验；
+#: 人群内再加个体差异（正态扰动，截断在 [0.02, 0.90]）。
+#: 关键工程约束：响应率用**独立 RNG 流**（main 里 seed+7919）赋值，
+#: 不占用主流 —— 同种子重生成时，其余所有产物与历史基线逐字节一致
+#: （uplift 守卫测试强制比对）。
+COUPON_RESPONSE_MEAN = {
+    "促销敏感": 0.45, "高频低额": 0.35, "周末囤货": 0.30, "新客尝鲜": 0.25,
+    "季节性": 0.20, "一次性": 0.15, "高频高值": 0.12, "沉默流失": 0.06,
+}
+COUPON_RESPONSE_SD = 0.08
+
+
 #: 区位驱动的**门店品类结构差异**（v3.5）。
 #: 此前 15 家店共用同一套品类权重 → 建议报告 S8 实测「门店品类结构差异度 < 0.001」，
 #: 门店级差异化策略**无法被量化验证**。这里按城市档位给品类加乘子：
@@ -138,7 +152,14 @@ def _hour_cdf(kind: str) -> np.ndarray:
     return cdf / cdf[-1]
 
 
-def generate_members(n: int, rng: np.random.Generator) -> pd.DataFrame:
+def generate_members(n: int, rng: np.random.Generator,
+                     rng_resp: np.random.Generator | None = None) -> pd.DataFrame:
+    """会员表。``rng_resp`` 提供时附加 ``_coupon_response`` 埋点列（P1-4）。
+
+    ``rng_resp`` 是**独立**随机流：响应率采样不消耗 ``rng``（主流），
+    因此传入与否不影响其余所有列的取值（守卫测试强制比对）——
+    这是「加埋点不改历史产物」的关键设计。
+    """
     names = list(PERSONAS)
     weights = np.array([PERSONAS[p]["weight"] for p in names])
     persona = rng.choice(names, size=n, p=weights / weights.sum())
@@ -160,7 +181,7 @@ def generate_members(n: int, rng: np.random.Generator) -> pd.DataFrame:
     stop_day[quit_mask] = rng.integers(int(N_DAYS * 0.5), N_DAYS, size=int(quit_mask.sum()))
     stop_day = np.clip(np.maximum(stop_day, reg_day), 0, N_DAYS - 1)
 
-    return pd.DataFrame({
+    out = pd.DataFrame({
         "member_id": np.arange(1, n + 1, dtype=np.int64),
         "reg_date": START + pd.to_timedelta(reg_day, unit="D"),
         "gender": rng.choice(["男", "女", "未知"], size=n, p=[0.44, 0.52, 0.04]),
@@ -172,6 +193,11 @@ def generate_members(n: int, rng: np.random.Generator) -> pd.DataFrame:
         "_reg_day": reg_day,
         "_stop_day": stop_day,
     })
+    if rng_resp is not None:
+        mean = np.array([COUPON_RESPONSE_MEAN[str(p)] for p in persona])
+        out["_coupon_response"] = np.clip(
+            rng_resp.normal(mean, COUPON_RESPONSE_SD), 0.02, 0.90).round(4)
+    return out
 
 
 def generate_stores() -> pd.DataFrame:
@@ -477,6 +503,9 @@ def generate(n_members: int, seed: int = SEED, chunk_size: int = 0,
     因此既有产物、报告与测试基线都不受影响。
     """
     rng = np.random.default_rng(seed)
+    # 券响应率埋点用独立随机流（P1-4）：不消耗主流，同种子重生成时
+    # 其余所有产物与历史基线逐字节一致（守卫测试强制比对）。
+    rng_resp = np.random.default_rng(seed + 7919)
     n_sku = 5000
     stores = generate_stores()   # 不消耗 rng
     store_tier = stores.sort_values("store_id")["city_tier"].to_numpy(dtype=object)
@@ -490,7 +519,7 @@ def generate(n_members: int, seed: int = SEED, chunk_size: int = 0,
     chunked = 0 < chunk_size < n_members
     if not chunked:
         # ---- 一次性路径（保持历史随机序列不变）----
-        members = generate_members(n_members, rng)
+        members = generate_members(n_members, rng, rng_resp)
         products, cat_base = generate_products(n_sku, rng)
         txn, items, dirty, _n_raw = _generate_block(
             members, products, cat_base, persona_names, rng, 0, store_tier)
@@ -530,7 +559,7 @@ def generate(n_members: int, seed: int = SEED, chunk_size: int = 0,
     txn_offset = 0
     for i in range(n_chunks):
         nb = min(chunk_size, n_members - i * chunk_size)
-        block = generate_members(nb, rng)
+        block = generate_members(nb, rng, rng_resp)
         block["member_id"] = block["member_id"] + i * chunk_size   # 全局唯一 ID
         member_frames.append(block)
         txn, items, dirty, n_raw = _generate_block(

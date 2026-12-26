@@ -2,11 +2,13 @@
 
 Stage 依赖顺序（`all` 按此顺序执行）：
     gen → etl → rfm → cluster → rules → rules_sku → rules_store → churn →
-    profile → warehouse → reports → report → cards → segment_compare
+    uplift → profile → warehouse → reports → report → cards → segment_compare
 
 - `rfm`     只产出 RFM 分群表（mart_rfm）
 - `cluster` 依赖 mart_rfm，产出聚类表（mart_cluster）
 - `churn`   产出流失得分表（mart_churn_score）
+- `uplift`  依赖 mart_churn_score + members 埋点，半群发券仿真，回答
+            「挽留增益是测算还是实证」（metrics_uplift.json，P1-4）
 - `profile` 依赖 mart_rfm + mart_churn_score，产出画像宽表（含 churn_prob）
 - `warehouse` 建 DuckDB 星型模型，并用 SQL 重算 RFM 与 pandas 版做一致性断言
 - `cards`   产出客群画像卡片（reports/客群画像.md）
@@ -21,7 +23,7 @@ from retailinsight.logging_config import get_logger, setup_logging
 log = get_logger("retailinsight.cli")
 
 STAGES = ["gen", "etl", "rfm", "cluster", "rules", "rules_sku", "rules_store",
-          "churn", "profile", "warehouse", "reports", "report", "cards",
+          "churn", "uplift", "profile", "warehouse", "reports", "report", "cards",
           "segment_compare", "dashboard"]
 
 #: 交互式 stage：会占住终端直到 Ctrl+C，因此 `--stage all` 跳过它们
@@ -235,6 +237,9 @@ def main() -> None:
         elif s == "churn":
             from retailinsight.models.churn import run_churn
             run_churn(reuse_model=args.reuse_model)
+        elif s == "uplift":
+            from retailinsight.models.uplift import run_uplift
+            run_uplift()
         elif s == "profile":
             stage_profile()
         elif s == "warehouse":

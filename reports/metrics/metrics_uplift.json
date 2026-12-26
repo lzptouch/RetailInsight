@@ -1,0 +1,79 @@
+{
+  "params": {
+    "seed": 42,
+    "population": "risk_level == '高'",
+    "split_ratio": 0.5,
+    "response_prior_source": "members._coupon_response（生成器埋点，独立 RNG 流）",
+    "s1_save_assumption": [
+      0.1,
+      0.2
+    ],
+    "simulation": "半群发券：处理组流失者按埋点响应率被挽回，对照组自然流失"
+  },
+  "result": {
+    "n_population": 5014,
+    "n_treated": 2552,
+    "n_control": 2462,
+    "churners_treated": 2102,
+    "churners_control": 2066,
+    "n_saved": 271,
+    "churn_rate_treatment": 0.7175,
+    "churn_rate_control": 0.8392,
+    "uplift_pp": 12.17,
+    "uplift_relative": 0.145,
+    "simulated_save_rate": 0.1289,
+    "split_balance_check": 0.015487446809052452
+  },
+  "by_persona": [
+    {
+      "_persona": "一次性",
+      "n": 1448,
+      "response_mean": 0.15469999611377716,
+      "churn_rate": 1.0
+    },
+    {
+      "_persona": "促销敏感",
+      "n": 255,
+      "response_mean": 0.4465000033378601,
+      "churn_rate": 0.3412
+    },
+    {
+      "_persona": "周末囤货",
+      "n": 48,
+      "response_mean": 0.30219998955726624,
+      "churn_rate": 0.5833
+    },
+    {
+      "_persona": "季节性",
+      "n": 417,
+      "response_mean": 0.1972000002861023,
+      "churn_rate": 0.2614
+    },
+    {
+      "_persona": "新客尝鲜",
+      "n": 245,
+      "response_mean": 0.2533000111579895,
+      "churn_rate": 0.1673
+    },
+    {
+      "_persona": "沉默流失",
+      "n": 2401,
+      "response_mean": 0.07649999856948853,
+      "churn_rate": 0.9796
+    },
+    {
+      "_persona": "高频低额",
+      "n": 158,
+      "response_mean": 0.35249999165534973,
+      "churn_rate": 0.481
+    },
+    {
+      "_persona": "高频高值",
+      "n": 42,
+      "response_mean": 0.12860000133514404,
+      "churn_rate": 0.6429
+    }
+  ],
+  "conclusion": "仿真挽回率 12.9% 落在 S1 假设区间 10%~20% 内；uplift = 12.2pp（相对 14.5%）",
+  "honest_limit": "合成数据仿真实证：验证 S1 测算参数合理性，不能替代真实 A/B（无疲惫效应/券敏感度异质性等真实干扰）"
+}
