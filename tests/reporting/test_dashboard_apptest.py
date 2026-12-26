@@ -1,7 +1,7 @@
 """看板的自动化测试（Streamlit `AppTest`）—— 真跑脚本，不是「测函数」。
 
 为什么需要：此前看板只靠人工点验，4 个页面、下钻、筛选全都没进 CI。
-`AppTest` 会在进程内把 `dashboard/app.py` 真执行一遍，因此能抓住
+`AppTest` 会在进程内把 `retailinsight/dashboard/app.py` 真执行一遍，因此能抓住
 「列名改了但看板没跟着改」这类**只在打开页面时才炸**的缺陷（v3.4 缺陷 13 的
 `top_shap_feature` 整列为空就是这一类）。
 
@@ -17,7 +17,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 ROOT = Path(__file__).resolve().parents[2]
-APP = ROOT / "dashboard" / "app.py"
+APP = ROOT / "retailinsight" / "dashboard" / "app.py"
 REAL_MARTS = ROOT / "data" / "marts"
 
 REQUIRED = [

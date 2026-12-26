@@ -1,6 +1,6 @@
 """聚类选型对比单测：三模型同空间对比、退化情形、规则化选型建议。
 
-`compare_models` 的产出会被写进 `reports/metrics_cluster.json` 并驱动
+`compare_models` 的产出会被写进 `reports/metrics/metrics_cluster.json` 并驱动
 《决策建议报告》里「为什么选 K-Means」的论证，所以这里钉的是
 「对比口径一致 + 退化输入不炸 + 建议由规则给出」三件事。
 """

@@ -33,6 +33,8 @@ from retailinsight.settings import (
     MART_QUARTERLY,
     MART_RFM,
     MART_RULES,
+    METRICS_CHURN_JSON,
+    METRICS_CLUSTER_JSON,
     REPORTS_DIR,
 )
 
@@ -156,7 +158,7 @@ def collect_kpis() -> dict:
     k["high_risk_arpu"] = round(float(churn.loc[churn["risk_level"] == "高", "monetary"].mean()), 1)
     # 高危会员的历史人均月消费（S1 的假设值要拿它做参照，说明「恢复到 100 元」意味着什么）
     k["high_risk_arpu_month"] = round(k["high_risk_arpu"] / 24.0, 1)
-    metrics_path = REPORTS_DIR / "metrics_churn.json"
+    metrics_path = METRICS_CHURN_JSON
     if metrics_path.exists():
         m = json.loads(metrics_path.read_text(encoding="utf-8"))
         # **主模型口径**：所有对外披露的指标一律取 `main_model_metrics`
@@ -214,7 +216,7 @@ def collect_kpis() -> dict:
             k[key] = "-"
 
     # ---- 聚类 ----
-    cluster_path = REPORTS_DIR / "metrics_cluster.json"
+    cluster_path = METRICS_CLUSTER_JSON
     if cluster_path.exists():
         cm = json.loads(cluster_path.read_text(encoding="utf-8"))
         k["cluster_space"] = cm.get("feature_space", {}).get("selected_space", "-")

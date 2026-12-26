@@ -121,7 +121,7 @@ make test                     # 200 个用例
 make cov                      # 覆盖率明细
 
 # 5) 看板
-make dashboard                # = streamlit run dashboard/app.py
+make dashboard                # = streamlit run retailinsight/dashboard/app.py
 
 # 6) 分析 Notebook（5 个，均已执行并保存输出）
 python scripts/build_notebooks.py && jupyter lab notebooks/

@@ -5,7 +5,7 @@
 1. **BG/NBD + Gamma-Gamma**（``models/clv_bgnbd.py``）—— 主口径。
    用个体购买节奏推断「还在不在」与「多久买一次」，给出未来 12 个月期望毛利，
    并有 91 天时间外回测做同台比较（金额 MAE 229.27 vs 270.81，降 15.3%，
-   见 `reports/metrics_clv.json`）。
+   见 `reports/metrics/metrics_clv.json`）。
 2. **简化法**（本模块）—— 对照口径，也是 lifetimes 缺失时的降级路径。
 
 简化法的好处是每个输入都来自已有产物、可逐行追溯；代价是假设了

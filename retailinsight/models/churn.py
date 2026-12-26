@@ -28,7 +28,7 @@ from retailinsight.settings import (
     COST_FALSE_POSITIVE,
     ITEMS_DIR,
     MART_CHURN,
-    REPORTS_DIR,
+    METRICS_CHURN_JSON,
     SEED,
     TRAIN_COHORTS,
     VALID_COHORTS,
@@ -407,7 +407,7 @@ def run_churn() -> dict:
         "n_train": len(train), "n_valid": len(valid), "n_test": len(test),
         "shap_available": _HAS_SHAP,
     }
-    (REPORTS_DIR / "metrics_churn.json").write_text(
+    METRICS_CHURN_JSON.write_text(
         json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[churn] backend={result['backend']}")
     print(f"[churn] LR 基线: {m_lr}")

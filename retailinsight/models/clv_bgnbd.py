@@ -9,7 +9,7 @@
     金额过程  Gamma-Gamma：客单价 ~ Gamma(p, v)，尺度由个体均值 m̄_x 决定
     未来 H 天期望金额 = E[购买次数(H) | x, t_x, T] × E[客单价 | x, m̄_x]
 
-口径与验收（全部实跑，见 `reports/metrics_clv.json`）：
+口径与验收（全部实跑，见 `reports/metrics/metrics_clv.json`）：
 - 观测窗 2021-01-01~2021-12-31 拟合，预测 2022Q1（90 天）做**时间外回测**，
   与简化法「月均 × 3」同台比较 Spearman / MAE / 偏差
 - 实测（17,937 名重复购买客户，91 天回测）：金额 MAE **229.27 vs 270.81**（降 15.3%）、
@@ -153,7 +153,7 @@ def backtest(txn: pd.DataFrame, obs_end: pd.Timestamp, hold_end: pd.Timestamp,
     """时间外回测：观测窗拟合 → 预测 holdout 窗口 → 与实际对账。
 
     同时跑简化法，保证「换了算法」有同台证据，而不是自己说自己好。
-    返回可直接写进 `reports/metrics_clv.json` 的 dict。
+    返回可直接写进 `reports/metrics/metrics_clv.json` 的 dict。
     """
     hold_days = max((hold_end - obs_end).days, 1)
     obs = txn[txn["txn_ts"] <= obs_end]

@@ -37,10 +37,10 @@
 | gen | —（scale/seed/members/chunk_size 参数） | `data/raw/*.parquet`（明细可分区） |
 | etl | raw | `data/interim/*` + 质量报告三件套 |
 | rfm | interim/transactions | `MART_RFM` |
-| cluster | MART_RFM + interim | `MART_CLUSTER` + `reports/metrics_cluster.json` |
+| cluster | MART_RFM + interim | `MART_CLUSTER` + `reports/metrics/metrics_cluster.json` |
 | rules / rules_sku / rules_store | interim 明细 | `MART_RULES` + SKU/门店规则表 |
-| churn | interim + ITEMS_DIR | `MART_CHURN` + `reports/metrics_churn.json` |
-| profile | members/txn/items/products + MART_RFM + MART_CHURN | `MART_PROFILE` + `reports/metrics_clv.json` |
+| churn | interim + ITEMS_DIR | `MART_CHURN` + `reports/metrics/metrics_churn.json` |
+| profile | members/txn/items/products + MART_RFM + MART_CHURN | `MART_PROFILE` + `reports/metrics/metrics_clv.json` |
 | warehouse | interim | `data/*.duckdb` 星型模型 + 一致性断言 |
 | reports | MART_RFM/CHURN/RULES | Excel + 13 图 |
 | report | 各 mart + metrics json | `reports/决策建议报告.md`（模板回填） |
@@ -61,7 +61,7 @@ python -m retailinsight.cli run --stage <15选1|all>
 
 - `--stage all` = `ALL_STAGES`（14 个，dashboard 被 `INTERACTIVE_STAGES` 排除）。
 - 每个 stage 结束打印 `[cli] stage=X elapsed=Ns`。
-- 看板数据目录可用环境变量 `RETAILINSIGHT_MARTS` 重定向（`dashboard/app.py`）——AppTest 测试隔离与多份产物对比都靠它。
+- 看板数据目录可用环境变量 `RETAILINSIGHT_MARTS` 重定向（`retailinsight/dashboard/app.py`）——AppTest 测试隔离与多份产物对比都靠它。
 
 ## 五、降级契约（3 条，全部显式留痕）
 
@@ -73,7 +73,7 @@ python -m retailinsight.cli run --stage <15选1|all>
 
 反契约（明确禁止）：**静默降级产出空列**。v3.4 的教训是 duckdb/plotly/shap 漏声明时「不报错、只是列全空」，因此这 4 项被提升为主依赖（`pyproject.toml` 注释留有决策记录）。
 
-## 六、指标文件契约（`reports/metrics_*.json`）
+## 六、指标文件契约（`reports/metrics/metrics_*.json`）
 
 | 文件 | 生产者 | 关键字段 |
 |---|---|---|

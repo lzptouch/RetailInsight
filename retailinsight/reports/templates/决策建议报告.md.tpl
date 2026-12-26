@@ -31,7 +31,7 @@
 | F8 | 会员漏斗：注册→首购 {{conv_first}}，首购→复购 {{conv_repeat}}，复购→高频 {{conv_high_freq}} | 报表 funnel |
 | F9 | Top5 品类（{{top5_categories}}）合计 {{top5_share}} GMV；A 类品类 {{n_abc_a}}/{{n_categories}} 个 | 图 03 |
 | F10 | 销售高峰为 {{peak_hours}} 点，周末订单占比 {{weekend_ratio}} | 图 04 |
-| F11 | K-Means 聚类（特征空间 {{cluster_space}}，K={{cluster_k}}）轮廓系数 {{cluster_silhouette}}、与先验人群 ARI {{cluster_ari}}；**神谕上界（直接用真实先验人群当标签）为 {{cluster_oracle}}，说明该特征空间无法完全分离行为型人群** | `reports/metrics_cluster.json`、图 09/10 |
+| F11 | K-Means 聚类（特征空间 {{cluster_space}}，K={{cluster_k}}）轮廓系数 {{cluster_silhouette}}、与先验人群 ARI {{cluster_ari}}；**神谕上界（直接用真实先验人群当标签）为 {{cluster_oracle}}，说明该特征空间无法完全分离行为型人群** | `reports/metrics/metrics_cluster.json`、图 09/10 |
 
 ---
 

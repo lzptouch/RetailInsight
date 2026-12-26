@@ -68,7 +68,7 @@ def stage_profile() -> None:
         MART_CHURN,
         MART_PROFILE,
         MART_RFM,
-        REPORTS_DIR,
+        METRICS_CLV_JSON,
     )
 
     members = read_parquet(INTERIM_DIR / "members.parquet")
@@ -101,7 +101,7 @@ def stage_profile() -> None:
         metrics.update({"cutoff": str(cutoff.date()),
                         "horizon_months": clv_bgnbd.HORIZON_MONTHS,
                         "gross_margin": CLV_GROSS_MARGIN})
-        (REPORTS_DIR / "metrics_clv.json").write_text(
+        METRICS_CLV_JSON.write_text(
             json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"[profile] CLV 主口径 = BG/NBD：回测金额 MAE {metrics['bgnbd']['amount_mae']} "
               f"vs 简化法 {metrics['simple']['amount_mae']}（降 {metrics['mae_reduction_pct']}%），"
@@ -152,7 +152,9 @@ def stage_dashboard(port: int = 8501) -> None:
 
     from retailinsight.settings import ROOT
 
-    cmd = [sys.executable, "-m", "streamlit", "run", str(ROOT / "dashboard" / "app.py"),
+    # 看板脚本随包分发（retailinsight/dashboard/），不再放在仓库根目录
+    cmd = [sys.executable, "-m", "streamlit", "run",
+           str(ROOT / "retailinsight" / "dashboard" / "app.py"),
            "--server.port", str(port), "--server.headless", "true"]
     print("[dashboard] " + " ".join(cmd))
     subprocess.run(cmd, check=True)

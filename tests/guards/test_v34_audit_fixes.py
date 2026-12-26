@@ -115,7 +115,7 @@ def test_dashboard_imports_are_declared():
     main, extra = _declared()
     missing = {
         m: sorted(files)[:2]
-        for m, files in _imports(("dashboard",)).items()
+        for m, files in _imports(("retailinsight/dashboard",)).items()
         if m not in main | extra and _DIST_ALIAS.get(m) not in main | extra
     }
     assert not missing, f"看板依赖未声明：{missing}"
@@ -181,7 +181,7 @@ def test_missing_rates_is_not_empty_on_sentinel_only_frame():
 
 def test_quality_report_section3_has_data_rows():
     """产物级断言：报告第三节不能是空表（v3.3 交付时它确实是空的）。"""
-    md = ROOT / "reports" / "数据质量报告.md"
+    md = ROOT / "reports" / "quality" / "数据质量报告.md"
     assert md.exists(), "先跑 `make etl` 生成质量报告"
     text = md.read_text(encoding="utf-8")
     head = text.split("## 三、", 1)[1].split("## ", 1)[0]
@@ -202,7 +202,7 @@ def test_write_quality_report_does_not_touch_real_artifacts(tmp_path):
     """
     from retailinsight.etl.quality import build_quality_report, write_quality_report
 
-    real = {p.name: p for p in (ROOT / "reports").glob("数据质量报告.*")}
+    real = {p.name: p for p in (ROOT / "reports" / "quality").glob("数据质量报告.*")}
     stamp = {n: p.read_bytes() for n, p in real.items()}
 
     rep = build_quality_report({"members": 100}, {"members": 98},

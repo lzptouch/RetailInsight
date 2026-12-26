@@ -22,5 +22,11 @@ htmlcov/
 /reports/*
 !/reports/*.md
 !/reports/*.json
+# metrics/ 与 quality/ 是按主题归档的交付证据（指标验收数字 / 质量报告），同样入库。
+# /reports/* 会把这两个子目录本身匹配掉，必须显式放行（放行目录即放行其内容）；
+# 其中 quality/ 的 HTML 是构建产物，单独再忽略。
+!/reports/metrics/
+!/reports/quality/
+/reports/quality/*.html
 
 .DS_Store

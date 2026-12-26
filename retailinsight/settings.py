@@ -11,10 +11,19 @@ INTERIM_DIR = DATA_DIR / "interim"
 MARTS_DIR = DATA_DIR / "marts"
 REPORTS_DIR = ROOT / "reports"
 FIGURES_DIR = REPORTS_DIR / "figures"
+METRICS_DIR = REPORTS_DIR / "metrics"
+QUALITY_DIR = REPORTS_DIR / "quality"
 DOCS_DIR = ROOT / "docs"
 
-for _d in (RAW_DIR, INTERIM_DIR, MARTS_DIR, FIGURES_DIR, DOCS_DIR):
+for _d in (RAW_DIR, INTERIM_DIR, MARTS_DIR, FIGURES_DIR, METRICS_DIR, QUALITY_DIR, DOCS_DIR):
     _d.mkdir(parents=True, exist_ok=True)
+
+# ---- 报表产物路径（单一真相源）----
+# metrics_*.json（模型指标验收数字）与 数据质量报告.*（质量交付证据）按子目录归档，
+# reports/ 根目录只放面向人阅读的 md/xlsx。新增产物目录必须在此登记并 mkdir。
+METRICS_CHURN_JSON = METRICS_DIR / "metrics_churn.json"
+METRICS_CLUSTER_JSON = METRICS_DIR / "metrics_cluster.json"
+METRICS_CLV_JSON = METRICS_DIR / "metrics_clv.json"
 
 # ---- 集市层产物路径（单一真相源：其他地方一律引用这些常量，不手写文件名）----
 MART_RFM = MARTS_DIR / "mart_rfm.parquet"

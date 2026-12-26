@@ -29,7 +29,7 @@ from retailinsight.features.cluster_features import (
     build_cluster_features,
 )
 from retailinsight.io.loader import read_items, read_parquet, write_parquet
-from retailinsight.settings import INTERIM_DIR, ITEMS_DIR, MART_CLUSTER, MART_RFM, REPORTS_DIR, SEED
+from retailinsight.settings import INTERIM_DIR, ITEMS_DIR, MART_CLUSTER, MART_RFM, METRICS_CLUSTER_JSON, SEED
 
 #: 轮廓系数验收线（计划 §8.1）
 SILHOUETTE_TARGET = 0.35
@@ -394,7 +394,7 @@ def run_cluster() -> dict:
         "clusters": desc.to_dict("records"),
         "persona_validation": chosen["persona_check"],
     }
-    with open(REPORTS_DIR / "metrics_cluster.json", "w", encoding="utf-8") as f:
+    with open(METRICS_CLUSTER_JSON, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2, default=str)
 
     print(f"[cluster] space={choice['selected_space']} k={chosen['k']} "

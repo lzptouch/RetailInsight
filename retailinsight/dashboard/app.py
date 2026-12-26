@@ -1,6 +1,6 @@
 """Streamlit 看板：经营驾驶舱 / 客群分析 / 商品洞察 / 流失预警。
 
-启动：.venv/bin/streamlit run dashboard/app.py
+启动：.venv/bin/streamlit run retailinsight/dashboard/app.py
 数据源只读 data/marts/，不在看板里重算指标（口径单一真相源在 retailinsight/features）。
 
 交互设计（计划 §6.2 / §九 / R-4）
@@ -17,7 +17,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 # 允许用环境变量指向另一套产物目录：自动化测试（streamlit AppTest）与
 # 「换一份数据看看」都靠它，避免测试去读写仓库里的真实产物。
 MARTS = Path(os.environ.get("RETAILINSIGHT_MARTS") or ROOT / "data" / "marts")

@@ -63,5 +63,5 @@ def test_scripts_compile(script):
 def test_dashboard_compiles():
     from pathlib import Path
     root = Path(__file__).resolve().parents[2]
-    path = root / "dashboard" / "app.py"
+    path = root / "retailinsight" / "dashboard" / "app.py"
     compile(path.read_text(encoding="utf-8"), str(path), "exec")

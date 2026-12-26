@@ -4,7 +4,7 @@
 > - **对象**：RetailInsight 连锁商超会员画像与决策支持系统（Python 单体数据流水线 + DuckDB + Streamlit 看板）。
 > - **本目录定位**：系统**现状分析**的文档集合——回答「RetailInsight 现在有什么能力、怎么工作、有哪些缺口」。**不是**设计文档；设计取舍记录在各篇「边界与已知缺口」小节。
 > - **核心约定**：现状分析按**能力域（D1~D9）**编排，不按开发阶段；每篇单一职责、无重叠；事实尽量带 `文件:行号` 或产物路径。
-> - **仓库布局**：`retailinsight/`（包）与 `tests/`、`scripts/`、`dashboard/`、`notebooks/`、`reports/`、`data/` 平级；依赖与 pytest/ruff 配置在根 `pyproject.toml`。
+> - **仓库布局**：`retailinsight/`（包，含 `dashboard/` 看板）与 `tests/`、`scripts/`、`notebooks/`、`reports/`、`data/` 平级；依赖与 pytest/ruff 配置在根 `pyproject.toml`。
 
 ---
 
@@ -36,7 +36,7 @@ RetailInsight 是一条**从合成数据生成到含量化测算的决策建议*
 
 | 维度 | 数值 | 核实方式 |
 |---|---:|---|
-| 业务代码 | **35** 个 `.py`（包 24 + dashboard 1 + scripts 5 + notebooks 构建脚本 1，另 tests 24） | `retailinsight/`、`scripts/`、`dashboard/`（排除 `__pycache__`） |
+| 业务代码 | **42** 个 `.py`（包 37（含 `dashboard/` 看板 2）+ scripts 5，另 tests 24） | `retailinsight/`、`scripts/`（排除 `__pycache__`） |
 | 测试 | 24 个测试文件，**200 个用例**（README 口径；覆盖率 **82.78%**） | `make test` / `make cov` |
 | 依赖 | 主依赖 12 项（含 duckdb / plotly / shap / lifetimes），可选 `dev` 4 项 + `lgbm` 1 项 | `pyproject.toml` |
 | stage 数 | **15** 个（`all` 执行 14 个，`dashboard` 交互式不进 `all`） | `retailinsight/cli.py:19-26` |
@@ -73,7 +73,7 @@ RetailInsight 是一条**从合成数据生成到含量化测算的决策建议*
 | 分块流式生成 | 20 万会员 / 1,200 万明细 **5.2s**，峰值内存 ≈1.0GB，落盘 108MB | `reports/性能报告.md` |
 | 明细分区 | 按月分区（hive 风格），读最近 3 个月仅占全量 **20.2%** | `retailinsight/io/loader.py` |
 | SQL 自证 | DuckDB 版 RFM 与 pandas 版 35,650 行**零差异** | `retailinsight/etl/warehouse.py` |
-| 看板首屏 | 实测 **0.51s**（验收线 < 3s） | `dashboard/app.py` 首屏计时 |
+| 看板首屏 | 实测 **0.51s**（验收线 < 3s） | `retailinsight/dashboard/app.py` 首屏计时 |
 | 全链路耗时 | `make all`（14 stage，scale 0.3）约 **2.5 分钟** | 根 `README.md` |
 
 ---
@@ -122,4 +122,4 @@ RetailInsight 是一条**从合成数据生成到含量化测算的决策建议*
 - **面试官/评审 5 分钟版**：根 `README.md` → 本文 §一关键数字表 → `01-能力全景.md` §〇。
 - **想知道某个数字怎么来的**：`08-报表与决策交付.md`（回填机制）→ 对应域文档。
 - **想改代码**：先读 `02-系统架构与运行时.md` 分层与 stage 依赖，再读对应域文档。
-- **准备面试**：`../interview/数据分析与机器学习面试100题.md`（建模与分析纵深）+ `../interview/数据工程与项目交付面试200题.md`（工程、性能与表达）。
+- **准备面试**：面试题文档（建模分析 100 题 + 工程交付 200 题）已移出本仓库，见项目同级目录 `RetailInsight-interview/`（个人准备材料，不属于项目交付物）。

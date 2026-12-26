@@ -353,7 +353,7 @@ def test_reports_stage_produces_rule_network():
 @requires_interim
 def test_quality_html_artifact_exists():
     """质量报告 HTML 由 etl stage 产出，产物必须真实存在于 reports/。"""
-    p = ROOT / "reports" / "数据质量报告.html"
-    assert p.exists(), "reports/数据质量报告.html 缺失：etl stage 没跑或没接线"
+    p = ROOT / "reports" / "quality" / "数据质量报告.html"
+    assert p.exists(), "reports/quality/数据质量报告.html 缺失：etl stage 没跑或没接线"
     html = p.read_text(encoding="utf-8")
     assert html.startswith("<!DOCTYPE html>")

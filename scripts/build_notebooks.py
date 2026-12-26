@@ -295,9 +295,9 @@ CHURN = [
     code("""import json
 import pandas as pd
 from retailinsight.io.loader import read_parquet
-from retailinsight.settings import MART_CHURN, REPORTS_DIR
+from retailinsight.settings import MART_CHURN, METRICS_CHURN_JSON
 
-metrics = json.loads((REPORTS_DIR / "metrics_churn.json").read_text(encoding="utf-8"))
+metrics = json.loads(METRICS_CHURN_JSON.read_text(encoding="utf-8"))
 print("backend:", metrics["backend"])
 print("时间切分:", metrics["split"])
 print("特征数:", metrics["n_features"])
