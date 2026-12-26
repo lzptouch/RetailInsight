@@ -30,7 +30,10 @@ def find_venv_libomp(venv: Path) -> Path | None:
 
 
 def main() -> int:
-    venv = Path(sys.executable).resolve().parent.parent
+    # 用 sys.prefix 而不是 resolve() 后的可执行文件路径推导 venv 根：
+    # uv 管理的 venv 里 .venv/bin/python 是指向 uv python 的符号链接，
+    # resolve() 会跳出 venv（v3.7 实测因此 glob 不到 lib_lightgbm.dylib）。
+    venv = Path(sys.prefix)
     target_lib = venv / "lib"
 
     libs = list(venv.glob("lib/python*/site-packages/lightgbm/lib/lib_lightgbm.dylib"))

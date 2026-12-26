@@ -15,6 +15,7 @@
 说明该特征空间本身无法分离真实结构，再调参也无济于事。
 """
 import json
+import logging
 
 import numpy as np
 import pandas as pd
@@ -29,7 +30,18 @@ from retailinsight.features.cluster_features import (
     build_cluster_features,
 )
 from retailinsight.io.loader import read_items, read_parquet, write_parquet
-from retailinsight.settings import INTERIM_DIR, ITEMS_DIR, MART_CLUSTER, MART_RFM, METRICS_CLUSTER_JSON, SEED
+from retailinsight.models.artifacts import save_artifact
+from retailinsight.settings import (
+    DATA_END,
+    INTERIM_DIR,
+    ITEMS_DIR,
+    MART_CLUSTER,
+    MART_RFM,
+    METRICS_CLUSTER_JSON,
+    SEED,
+)
+
+log = logging.getLogger(__name__)
 
 #: 轮廓系数验收线（计划 §8.1）
 SILHOUETTE_TARGET = 0.35
@@ -334,6 +346,16 @@ def run_cluster() -> dict:
     out["cluster_name"] = out["cluster_id"].map(name_map)
     write_parquet(out, MART_CLUSTER)
 
+    # 模型工件落盘（P0-3）：按相同种子确定性重放选中空间的拟合，拿到可持久化的
+    # KMeans + scaler（evaluate_space 内部为省内存丢弃了 scaler；重放结果逐点一致）
+    X_sel, scaler = build_cluster_matrix(feats, chosen["features"])
+    km, _ = fit_kmeans(X_sel, chosen["k"])
+    window = DATA_END.replace("-", "")   # 训练窗口 = 数据截止日（截面建模无滚动 cohort）
+    artifact_info = save_artifact(
+        "cluster_kmeans", window,
+        {"model": km, "scaler": scaler, "features": chosen["features"],
+         "k": chosen["k"], "train_window": DATA_END})
+
     charts.cluster_elbow({int(r["k"]): {"inertia": r["inertia"], "silhouette": r["silhouette"],
                                        "cluster_sizes": {}}
                           for r in chosen["per_k"]},
@@ -362,6 +384,20 @@ def run_cluster() -> dict:
     oracle_txt = ("—" if oracle_max is None else f"{oracle_max:+.4f}")
     result = {
         "k": chosen["k"],
+        # ---- P0-4 实验留痕：空间、种子、验收线、抽样上限全记录 ----
+        "params": {
+            "seed": SEED,
+            "feature_spaces": {name: cols for name, cols in CLUSTER_FEATURE_SPACES.items()},
+            "selected_features": chosen["features"],
+            "k_range": [2, 8],
+            "silhouette_target": SILHOUETTE_TARGET,
+            "min_cluster_share": MIN_CLUSTER_SHARE,
+            "silhouette_sample": SILHOUETTE_SAMPLE,
+            "n_members": int(len(feats)),
+            "train_window": DATA_END,
+        },
+        # ---- P0-3 模型追溯 ----
+        "model_artifact": artifact_info,
         "feature_space": choice,
         "n_members": int(len(feats)),
         "silhouette": chosen["silhouette"],
@@ -397,19 +433,20 @@ def run_cluster() -> dict:
     with open(METRICS_CLUSTER_JSON, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2, default=str)
 
-    print(f"[cluster] space={choice['selected_space']} k={chosen['k']} "
-          f"silhouette={chosen['silhouette']:.4f} "
-          f"reached_target={chosen['reached_target']} "
-          f"ARI={chosen['ari']}")
-    print(f"[cluster] 神谕上界 silhouette={chosen['oracle_silhouette']} "
-          f"（用真实先验人群当标签）")
-    print(f"[cluster] 模型对比 → 推荐 {comparison['recommendation']}")
+    log.info("[cluster] space=%s k=%d silhouette=%.4f reached_target=%s ARI=%s",
+             choice["selected_space"], chosen["k"], chosen["silhouette"],
+             chosen["reached_target"], chosen["ari"])
+    log.info("[cluster] 神谕上界 silhouette=%s（用真实先验人群当标签）",
+             chosen["oracle_silhouette"])
+    log.info("[cluster] 模型对比 → 推荐 %s", comparison["recommendation"])
     for r in comparison["results"]:
         if "error" in r:
-            print(f"[cluster]   {r['model']}: 失败 {r['error']}")
+            log.info("[cluster]   %s: 失败 %s", r["model"], r["error"])
             continue
-        print(f"[cluster]   {r['model']:8s} sil={r['silhouette']:.4f} "
-              f"簇数={r['n_clusters']} 最小群={r['min_cluster_share']:.1%} "
-              f"噪声={r['noise_share']:.1%}")
-    print(desc[["cluster_id", "cluster_name", "member_cnt", "member_share", "gmv_share"]])
+        log.info("[cluster]   %-8s sil=%.4f 簇数=%d 最小群=%.1f%% 噪声=%.1f%%",
+                 r["model"], r["silhouette"], r["n_clusters"],
+                 r["min_cluster_share"] * 100, r["noise_share"] * 100)
+    log.info("[cluster] 模型工件 -> %s", artifact_info["file"])
+    log.info("[cluster] 簇分布:\n%s",
+             desc[["cluster_id", "cluster_name", "member_cnt", "member_share", "gmv_share"]])
     return result

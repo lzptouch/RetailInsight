@@ -14,6 +14,8 @@ htmlcov/
 /data/raw/
 /data/interim/
 /data/marts/
+/data/models/
+# ↑ 模型工件（joblib）：可复现产物，可追溯性靠 metrics json 里的 sha256
 /data/warehouse.duckdb
 # reports/ 是**产物目录**，但其中两类文件是交付证据、必须入库：
 # ① *.md（决策建议报告 / 客群画像 / 方法论证 / 质量报告 / 性能报告）；

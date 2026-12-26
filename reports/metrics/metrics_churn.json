@@ -1,5 +1,82 @@
 {
   "backend": "lightgbm",
+  "params": {
+    "seed": 42,
+    "features": [
+      "recency_days",
+      "frequency",
+      "monetary",
+      "avg_basket",
+      "tenure_days",
+      "total_amount",
+      "avg_txn_amount",
+      "n_txn",
+      "gap_mean",
+      "gap_std",
+      "interval_cv",
+      "trend_90d",
+      "freq_slope",
+      "amt_slope",
+      "freq_30d",
+      "freq_90d",
+      "amt_30d",
+      "amt_90d",
+      "days_since_2nd_last",
+      "n_categories",
+      "items_per_txn",
+      "category_entropy",
+      "brand_entropy",
+      "top1_category_share",
+      "refund_cnt",
+      "refund_amt_ratio",
+      "discount_ratio",
+      "coupon_used_rate",
+      "store_cnt",
+      "weekend_ratio",
+      "seasonality_strength"
+    ],
+    "n_features": 31,
+    "obs_window_days": 270,
+    "label_window_days": 90,
+    "train_cohorts": [
+      "2021-04-01",
+      "2021-07-01",
+      "2021-10-01"
+    ],
+    "valid_cohorts": [
+      "2022-01-01"
+    ],
+    "test_cohorts": [
+      "2022-04-01"
+    ],
+    "cost_false_negative": 8.0,
+    "cost_false_positive": 1.0,
+    "auc_gain_target": 0.03,
+    "gbdt_params": {
+      "n_estimators": 200,
+      "learning_rate": 0.03,
+      "num_leaves": 31,
+      "min_child_samples": 60
+    },
+    "gbdt_backend_params": "scale_pos_weight",
+    "pos_weight": 2.07,
+    "shap_sample": 5000
+  },
+  "model_artifact": {
+    "file": "churn_gbdt_20210401-20211001.pkl",
+    "sha256": "8e824aa4459723d9ef76247118e0438d621fd9c889ee013406b7834e83226257",
+    "train_window": [
+      "2021-04-01",
+      "2021-07-01",
+      "2021-10-01"
+    ]
+  },
+  "model_reused": false,
+  "train_window": [
+    "2021-04-01",
+    "2021-07-01",
+    "2021-10-01"
+  ],
   "lr_baseline": {
     "auc": 0.7995,
     "ks": 0.4521,

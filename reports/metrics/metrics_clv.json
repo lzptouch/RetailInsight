@@ -35,5 +35,14 @@
   "seed": 42,
   "cutoff": "2022-04-01",
   "horizon_months": 12,
-  "gross_margin": 0.3
+  "gross_margin": 0.3,
+  "params": {
+    "backend": "lifetimes",
+    "cutoff": "2022-04-01",
+    "horizon_months": 12,
+    "gross_margin": 0.3,
+    "backtest_obs_end": "2021-12-31",
+    "backtest_hold_end": "2022-04-01",
+    "seed": 42
+  }
 }

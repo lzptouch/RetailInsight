@@ -16,6 +16,10 @@ Stage 依赖顺序（`all` 按此顺序执行）：
 import argparse
 import time
 
+from retailinsight.logging_config import get_logger, setup_logging
+
+log = get_logger("retailinsight.cli")
+
 STAGES = ["gen", "etl", "rfm", "cluster", "rules", "rules_sku", "rules_store",
           "churn", "profile", "warehouse", "reports", "report", "cards",
           "segment_compare", "dashboard"]
@@ -53,8 +57,9 @@ def stage_rfm() -> None:
     rfm = compute_rfm(txn)
     scored = assign_segment(score_rfm(rfm))
     write_parquet(scored, MART_RFM)
-    print(f"[rfm] members={len(scored)}")
-    print(scored.groupby("rfm_segment")["member_id"].count().sort_values(ascending=False))
+    log.info("[rfm] members=%d", len(scored))
+    log.info("[rfm] segment 分布:\n%s",
+             scored.groupby("rfm_segment")["member_id"].count().sort_values(ascending=False))
 
 
 def stage_profile() -> None:
@@ -101,19 +106,33 @@ def stage_profile() -> None:
         metrics.update({"cutoff": str(cutoff.date()),
                         "horizon_months": clv_bgnbd.HORIZON_MONTHS,
                         "gross_margin": CLV_GROSS_MARGIN})
+        # P0-4 实验留痕：回测数字可追溯（窗口、口径、毛利率、后端）
+        from retailinsight.settings import SEED
+        metrics["params"] = {
+            "backend": "lifetimes",
+            "cutoff": str(cutoff.date()),
+            "horizon_months": clv_bgnbd.HORIZON_MONTHS,
+            "gross_margin": CLV_GROSS_MARGIN,
+            "backtest_obs_end": clv_bgnbd.BACKTEST_OBS_END,
+            "backtest_hold_end": clv_bgnbd.BACKTEST_HOLD_END,
+            "seed": SEED,
+        }
         METRICS_CLV_JSON.write_text(
             json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"[profile] CLV 主口径 = BG/NBD：回测金额 MAE {metrics['bgnbd']['amount_mae']} "
-              f"vs 简化法 {metrics['simple']['amount_mae']}（降 {metrics['mae_reduction_pct']}%），"
-              f"偏差 {metrics['bgnbd']['amount_bias']} vs {metrics['simple']['amount_bias']}")
+        log.info("[profile] CLV 主口径 = BG/NBD：回测金额 MAE %s "
+                 "vs 简化法 %s（降 %s%%），偏差 %s vs %s",
+                 metrics["bgnbd"]["amount_mae"], metrics["simple"]["amount_mae"],
+                 metrics["mae_reduction_pct"],
+                 metrics["bgnbd"]["amount_bias"], metrics["simple"]["amount_bias"])
     else:
-        print("[profile] 警告：未安装 lifetimes，CLV 退回简化法（clv_method=simple_fallback）")
+        log.warning("[profile] 未安装 lifetimes，CLV 退回简化法（clv_method=simple_fallback）")
 
     write_parquet(profile, MART_PROFILE)
     covered = int(profile["churn_covered"].sum())
-    print(f"[profile] rows={len(profile)} cols={len(profile.columns)} "
-          f"churn_covered={covered} ({covered / len(profile):.1%})")
-    print(profile.groupby("clv_method", observed=True)["clv"].agg(["count", "mean"]).round(1))
+    log.info("[profile] rows=%d cols=%d churn_covered=%d (%.1f%%)",
+             len(profile), len(profile.columns), covered, covered / len(profile) * 100)
+    log.info("[profile] clv 分布:\n%s",
+             profile.groupby("clv_method", observed=True)["clv"].agg(["count", "mean"]).round(1))
 
 
 def stage_reports() -> None:
@@ -130,17 +149,17 @@ def stage_reports() -> None:
                    .agg(member_cnt=("member_id", "count"), gmv=("monetary", "sum"))
                    .reset_index())
     seg_summary["gmv_share"] = seg_summary["gmv"] / seg_summary["gmv"].sum()
-    print("[reports] segment figures:",
-          charts.segment_bar(seg_summary), charts.segment_value(seg_summary))
+    log.info("[reports] segment figures: %s %s",
+             charts.segment_bar(seg_summary), charts.segment_value(seg_summary))
 
     churn = read_parquet(MART_CHURN)
-    print("[reports] churn figures:",
-          charts.lift_curve(churn["churn"].to_numpy(), churn["churn_prob"].to_numpy()),
-          charts.churn_hist(churn["churn_prob"].to_numpy()))
+    log.info("[reports] churn figures: %s %s",
+             charts.lift_curve(churn["churn"].to_numpy(), churn["churn_prob"].to_numpy()),
+             charts.churn_hist(churn["churn_prob"].to_numpy()))
 
     # 关联规则网络图（计划 §0.8.1 / R-9）：确定性圆周布局，不引 networkx
     rules = read_parquet(MART_RULES)
-    print("[reports] rule network:", charts.rule_network(rules, top_n=18))
+    log.info("[reports] rule network: %s", charts.rule_network(rules, top_n=18))
 
     export_excel(core)
 
@@ -161,6 +180,7 @@ def stage_dashboard(port: int = 8501) -> None:
 
 
 def main() -> None:
+    setup_logging()
     parser = argparse.ArgumentParser(prog="retailinsight")
     sub = parser.add_subparsers(dest="cmd", required=True)
     run = sub.add_parser("run")
@@ -173,11 +193,15 @@ def main() -> None:
                      help="直接指定生成的会员数（覆盖 --scale 的计算结果）")
     run.add_argument("--chunk-size", type=int, default=0,
                      help="gen stage 的分块大小（会员数/块）。大规模生成时用，峰值内存 ≈ 单块")
+    run.add_argument("--reuse-model", action="store_true",
+                     help="churn stage 专用：训练窗口未变时加载已落盘的模型工件，"
+                          "跳过 GBDT 超参搜索与拟合（基线模型仍会重训，指标照常回算）")
     args = parser.parse_args()
 
     stages = ALL_STAGES if args.stage == "all" else [args.stage]
     for s in stages:
         t0 = time.time()
+        log.info("stage=%s start", s)
         if s == "gen":
             stage_gen(args.scale, args.seed, args.members, args.chunk_size)
         elif s == "etl":
@@ -199,7 +223,7 @@ def main() -> None:
             run_store_rules(level="category")
         elif s == "churn":
             from retailinsight.models.churn import run_churn
-            run_churn()
+            run_churn(reuse_model=args.reuse_model)
         elif s == "profile":
             stage_profile()
         elif s == "warehouse":
@@ -218,7 +242,7 @@ def main() -> None:
             run_segment_compare()
         elif s == "dashboard":
             stage_dashboard(args.port)
-        print(f"[cli] stage={s} elapsed={time.time() - t0:.1f}s")
+        log.info("stage=%s done elapsed=%.1fs", s, time.time() - t0)
 
 
 if __name__ == "__main__":

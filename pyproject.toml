@@ -26,6 +26,9 @@ dependencies = [
     # `profile` stage 必经。缺失时会**显式降级**到简化法（clv_method=simple_fallback），
     # 不会静默产出空列。
     "lifetimes>=0.11",
+    # 模型工件持久化（P0-3，models/artifacts.py 直接 import）。joblib 本是 sklearn 的
+    # 传递依赖，但按「直接 import 必须显式声明」的仓库纪律（v3.4 守卫测试强制）入主依赖。
+    "joblib>=1.4",
 ]
 
 [project.optional-dependencies]

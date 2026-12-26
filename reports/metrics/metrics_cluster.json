@@ -1,5 +1,65 @@
 {
   "k": 4,
+  "params": {
+    "seed": 42,
+    "feature_spaces": {
+      "base6": [
+        "recency_days",
+        "frequency",
+        "monetary",
+        "avg_basket",
+        "n_categories",
+        "items_per_txn"
+      ],
+      "rfm3": [
+        "recency_days",
+        "frequency",
+        "monetary"
+      ],
+      "rfm3_behavior": [
+        "recency_days",
+        "frequency",
+        "monetary",
+        "weekend_ratio",
+        "discount_sensitivity",
+        "seasonality_strength"
+      ],
+      "rfm3_behavior_p1": [
+        "recency_days",
+        "frequency",
+        "monetary",
+        "weekend_ratio",
+        "discount_sensitivity",
+        "seasonality_strength",
+        "promo_response_rate",
+        "coupon_used_rate",
+        "store_concentration",
+        "channel_preference",
+        "repurchase_cycle_days",
+        "cross_category_ratio",
+        "silence_ratio"
+      ]
+    },
+    "selected_features": [
+      "recency_days",
+      "frequency",
+      "monetary"
+    ],
+    "k_range": [
+      2,
+      8
+    ],
+    "silhouette_target": 0.35,
+    "min_cluster_share": 0.02,
+    "silhouette_sample": 5000,
+    "n_members": 35650,
+    "train_window": "2022-07-31"
+  },
+  "model_artifact": {
+    "file": "cluster_kmeans_20220731.pkl",
+    "sha256": "ab893970aea051317ee770b2faed57f1f4171c19366b4e8d676a4bbe6e150706",
+    "train_window": "2022-07-31"
+  },
   "feature_space": {
     "selected_space": "rfm3",
     "selected_features": [
@@ -145,7 +205,7 @@
         },
         {
           "k": 6,
-          "inertia": 58797.87424050357,
+          "inertia": 58797.874240503574,
           "silhouette": 0.2907741395833472,
           "min_cluster_share": 0.003702664796633941,
           "ari": 0.2270207280765838
@@ -176,7 +236,7 @@
       ],
       "k": 4,
       "silhouette": 0.4164508774349119,
-      "inertia": 25130.092423897942,
+      "inertia": 25130.09242389794,
       "ari": 0.1339224905450902,
       "min_cluster_share": 0.13938288920056102,
       "reached_target": true,
@@ -198,21 +258,21 @@
         },
         {
           "k": 4,
-          "inertia": 25130.092423897942,
+          "inertia": 25130.09242389794,
           "silhouette": 0.4164508774349119,
           "min_cluster_share": 0.13938288920056102,
           "ari": 0.1339224905450902
         },
         {
           "k": 5,
-          "inertia": 19492.27653243274,
+          "inertia": 19492.276532432737,
           "silhouette": 0.4234647840900302,
           "min_cluster_share": 0.0036746143057503505,
           "ari": 0.13340275076498181
         },
         {
           "k": 6,
-          "inertia": 15592.23695197775,
+          "inertia": 15592.236951977748,
           "silhouette": 0.44396440611436955,
           "min_cluster_share": 0.0036746143057503505,
           "ari": 0.14674722129973145
@@ -261,7 +321,7 @@
         },
         {
           "k": 3,
-          "inertia": 103666.12189620221,
+          "inertia": 103666.12189620224,
           "silhouette": 0.4368911308200235,
           "min_cluster_share": 0.1438148667601683,
           "ari": 0.09462437765458506
@@ -296,7 +356,7 @@
         },
         {
           "k": 8,
-          "inertia": 58079.89018922887,
+          "inertia": 58079.890189228856,
           "silhouette": 0.2918704898970291,
           "min_cluster_share": 0.00011220196353436185,
           "ari": 0.14495569203216366
@@ -345,14 +405,14 @@
         },
         {
           "k": 4,
-          "inertia": 238121.62518935482,
+          "inertia": 238121.6251893548,
           "silhouette": 0.22632589415754092,
           "min_cluster_share": 0.07481065918653576,
           "ari": 0.16707607566329402
         },
         {
           "k": 5,
-          "inertia": 212479.73106479523,
+          "inertia": 212479.73106479525,
           "silhouette": 0.22681040891868087,
           "min_cluster_share": 0.07276297335203366,
           "ari": 0.1608824559453965

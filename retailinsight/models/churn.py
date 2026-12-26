@@ -13,6 +13,7 @@
 - 可解释性：SHAP 全局重要性 + 单会员 Top 归因（无 shap 时降级 permutation importance 并告警）
 """
 import json
+import logging
 
 import numpy as np
 import pandas as pd
@@ -22,17 +23,22 @@ from sklearn.metrics import roc_auc_score
 from sklearn.preprocessing import StandardScaler
 
 from retailinsight.features.churn_features import CHURN_FEATURES, build_features, build_labels
+from retailinsight.models.artifacts import load_artifact, save_artifact
 from retailinsight.settings import (
     COHORT_CUTOFFS,
     COST_FALSE_NEGATIVE,
     COST_FALSE_POSITIVE,
     ITEMS_DIR,
+    LABEL_WINDOW_DAYS,
     MART_CHURN,
     METRICS_CHURN_JSON,
+    OBS_WINDOW_DAYS,
     SEED,
     TRAIN_COHORTS,
     VALID_COHORTS,
 )
+
+log = logging.getLogger(__name__)
 
 try:
     import lightgbm as lgb
@@ -150,7 +156,7 @@ def shap_explain(model, X: pd.DataFrame, seed: int = SEED,
     并在返回值中标注 ``method``，不静默失败。
     """
     if not _HAS_SHAP:
-        print("[churn] 警告：未安装 shap，降级为 permutation importance")
+        log.warning("[churn] 未安装 shap，降级为 permutation importance")
         return {"method": "permutation_importance"}, None
     try:
         if sample and len(X) > SHAP_SAMPLE:
@@ -178,7 +184,7 @@ def shap_explain(model, X: pd.DataFrame, seed: int = SEED,
                                 else "shap.TreeExplainer")
         return global_imp, sv
     except Exception as exc:  # noqa: BLE001
-        print(f"[churn] 警告：SHAP 计算失败（{exc}），降级为 permutation importance")
+        log.warning("[churn] SHAP 计算失败（%s），降级为 permutation importance", exc)
         return {"method": "permutation_importance"}, None
 
 
@@ -294,7 +300,16 @@ def select_main_model(candidates: dict[str, dict], baseline_auc: float,
     return chosen[0], info
 
 
-def run_churn() -> dict:
+def run_churn(reuse_model: bool = False) -> dict:
+    """训练并评估流失模型，产出 mart_churn_score 与 metrics_churn.json。
+
+    参数
+    ----
+    reuse_model:
+        True 时尝试从 ``data/models/`` 加载与当前训练窗口一致的 GBDT 工件，
+        命中则跳过超参搜索与拟合（LR/RF 基线仍重训，指标照常回算）；
+        窗口不匹配或工件不存在时退回完整训练路径并在 metrics 中如实记录。
+    """
     from retailinsight.io.loader import read_items, read_parquet, write_parquet
     from retailinsight.settings import INTERIM_DIR
 
@@ -307,7 +322,7 @@ def run_churn() -> dict:
     for c in COHORT_CUTOFFS:
         df = build_cohort_samples(txn, items, products, members, pd.Timestamp(c))
         cohorts.append(df)
-        print(f"[churn] cohort {c}: n={len(df)} churn_rate={df['churn'].mean():.3f}")
+        log.info("[churn] cohort %s: n=%d churn_rate=%.3f", c, len(df), df["churn"].mean())
     data = pd.concat(cohorts, ignore_index=True)
 
     # ---- 三向时间切分（严格按时间顺序，禁止随机切分）----
@@ -319,6 +334,9 @@ def run_churn() -> dict:
     test = data[data["cohort"].isin(test_cohorts)]
     assert train["cohort"].max() < valid["cohort"].min() < test["cohort"].min(), \
         "时间切分必须严格按时间先后"
+
+    # 训练窗口标识：工件文件名即版本号（窗口不变 → 复用；窗口变了 → 新工件）
+    window = f"{train_cohorts[0].replace('-', '')}-{train_cohorts[-1].replace('-', '')}"
 
     X_train, y_train = train[FEATURES].fillna(0), train["churn"].to_numpy()
     X_valid, y_valid = valid[FEATURES].fillna(0), valid["churn"].to_numpy()
@@ -334,10 +352,20 @@ def run_churn() -> dict:
     m_lr = evaluate(y_test, p_lr)
 
     # GBDT 主模型（LightGBM 不可用时自动降级 sklearn HistGB）
-    # 超参在验证集上选择，测试集不参与
-    best_params, tuning_log = tune_gbdt_params(X_train, y_train, X_valid, y_valid, pos_weight)
-    gbdt = _gbdt(pos_weight=pos_weight, **best_params)
-    gbdt.fit(X_train, y_train)
+    # 超参在验证集上选择，测试集不参与；--reuse-model 命中工件时整段跳过
+    model_reused = False
+    artifact = load_artifact("churn_gbdt", window) if reuse_model else None
+    if artifact is not None:
+        model_reused = True
+        best_params = artifact["params"]
+        tuning_log = artifact.get("tuning_log", [])
+        gbdt = artifact["model"]
+        log.info("[churn] 复用模型工件 %s（训练窗口 %s），跳过超参搜索与拟合",
+                 f"churn_gbdt_{window}.pkl", window)
+    else:
+        best_params, tuning_log = tune_gbdt_params(X_train, y_train, X_valid, y_valid, pos_weight)
+        gbdt = _gbdt(pos_weight=pos_weight, **best_params)
+        gbdt.fit(X_train, y_train)
     p_gb = gbdt.predict_proba(X_test)[:, 1]
     m_gb = evaluate(y_test, p_gb)
 
@@ -353,7 +381,13 @@ def run_churn() -> dict:
     models = {"gbdt": (gbdt, p_gb), "random_forest": (rf, p_rf)}
     main_model, _ = models[main_name]
     m_main = m_gb if main_name == "gbdt" else m_rf
-    print(f"[churn] 主模型 = {main_name}：{decision['reason']}")
+    log.info("[churn] 主模型 = %s：%s", main_name, decision["reason"])
+
+    # 模型工件落盘：主模型 + 训练窗口 + 超参，metrics 记录哈希保证可追溯（P0-3）
+    artifact_info = save_artifact(
+        "churn_gbdt", window,
+        {"model": gbdt, "params": best_params, "tuning_log": tuning_log,
+         "features": FEATURES, "train_window": train_cohorts})
 
     # 阈值调优（只用验证集，且用主模型）
     p_valid = main_model.predict_proba(X_valid)[:, 1]
@@ -384,6 +418,28 @@ def run_churn() -> dict:
 
     result = {
         "backend": "lightgbm" if _HAS_LGBM else "sklearn_histgb",
+        # ---- P0-4 实验留痕：每个对外披露的数字都能回答「什么参数算出来的」 ----
+        "params": {
+            "seed": SEED,
+            "features": FEATURES,
+            "n_features": len(FEATURES),
+            "obs_window_days": OBS_WINDOW_DAYS,
+            "label_window_days": LABEL_WINDOW_DAYS,
+            "train_cohorts": train_cohorts,
+            "valid_cohorts": valid_cohorts,
+            "test_cohorts": test_cohorts,
+            "cost_false_negative": COST_FALSE_NEGATIVE,
+            "cost_false_positive": COST_FALSE_POSITIVE,
+            "auc_gain_target": AUC_GAIN_TARGET,
+            "gbdt_params": best_params,
+            "gbdt_backend_params": ("scale_pos_weight" if _HAS_LGBM else "class_weight"),
+            "pos_weight": round(pos_weight, 3),
+            "shap_sample": SHAP_SAMPLE,
+        },
+        # ---- P0-3 模型追溯：这次分数是哪个模型算的（文件名 + sha256 + 训练窗口） ----
+        "model_artifact": artifact_info,
+        "model_reused": model_reused,
+        "train_window": train_cohorts,
         "lr_baseline": m_lr,
         "gbdt": m_gb,
         "random_forest": m_rf,
@@ -409,13 +465,14 @@ def run_churn() -> dict:
     }
     METRICS_CHURN_JSON.write_text(
         json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"[churn] backend={result['backend']}")
-    print(f"[churn] LR 基线: {m_lr}")
-    print(f"[churn] GBDT 主模型: {m_gb}")
-    print(f"[churn] RandomForest 对照: {m_rf}")
-    print(f"[churn] AUC 增益 vs LR = {result['auc_gain_vs_lr']:+.4f} "
-          f"(验收线 +0.03，{'达标' if result['auc_gain_reached'] else '未达标'})")
-    print(f"[churn] 阈值（验证集成本最优）: {thresholds}")
+    log.info("[churn] backend=%s", result["backend"])
+    log.info("[churn] LR 基线: %s", m_lr)
+    log.info("[churn] GBDT 主模型: %s", m_gb)
+    log.info("[churn] RandomForest 对照: %s", m_rf)
+    log.info("[churn] AUC 增益 vs LR = %+.4f (验收线 +0.03，%s)",
+             result["auc_gain_vs_lr"], "达标" if result["auc_gain_reached"] else "未达标")
+    log.info("[churn] 阈值（验证集成本最优）: %s", thresholds)
+    log.info("[churn] 模型工件 -> %s", artifact_info["file"])
     return result
 
 
