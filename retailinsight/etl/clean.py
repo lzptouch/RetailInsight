@@ -45,10 +45,16 @@ def flag_logic_conflicts(txn: pd.DataFrame, members: pd.DataFrame) -> pd.DataFra
     return df.drop(columns=["_reg"])
 
 
-def clip_outliers(txn: pd.DataFrame, q: float = 0.999) -> tuple[pd.DataFrame, float]:
-    """金额极端值按分位截断（仅正向，退货负值保留）。返回 (结果, 阈值)。"""
+def clip_outliers(txn: pd.DataFrame, q: float = 0.999,
+                  thr: float | None = None) -> tuple[pd.DataFrame, float]:
+    """金额极端值按分位截断（仅正向，退货负值保留）。返回 (结果, 阈值)。
+
+    ``thr`` 允许调用方传入**基于全量数据预算的阈值**：增量 ETL 只清洗新月份时，
+    阈值若按增量切片重算会与全量跑失配（守卫测试强制两者逐行一致）。
+    """
     df = txn.copy()
-    pos = df.loc[df["amount"] > 0, "amount"]
-    thr = float(pos.quantile(q))
+    if thr is None:
+        pos = df.loc[df["amount"] > 0, "amount"]
+        thr = float(pos.quantile(q))
     df.loc[df["amount"] > thr, "amount"] = thr
     return df, thr

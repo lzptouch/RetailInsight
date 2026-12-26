@@ -14,11 +14,11 @@
     "transaction_items": 2174049
   },
   "details": {
-    "dedup_removed": 1568,
     "missing_member": 9354,
     "returns": 3115,
-    "alias_fixed": 1,
     "logic_errors": 1511,
+    "dedup_removed": 1568,
+    "alias_fixed": 1,
     "outlier_threshold": 806.6344999999984,
     "missing_rates": {
       "members.gender": 0.03938888888888889,

@@ -57,11 +57,16 @@ python -m retailinsight.cli run --stage <15选1|all>
     [--scale 0.3] [--seed 42] [--port 8501]
     [--members N]      # 覆盖 scale 计算的会员数
     [--chunk-size N]   # gen 分块大小（会员数/块），大规模必需
+    [--reuse-model]    # churn 专用：训练窗口未变时加载已落盘工件，跳过超参搜索与拟合
+    [--since YYYY-MM]  # etl 专用：增量模式，只重跑该月及以后的明细分区
 ```
 
 - `--stage all` = `ALL_STAGES`（14 个，dashboard 被 `INTERACTIVE_STAGES` 排除）。
-- 每个 stage 结束打印 `[cli] stage=X elapsed=Ns`。
+- 每个 stage 开始/结束打 INFO 日志（`stage=X start/done elapsed=Ns`，v3.7 起从 print 改为 logging）。
+- `--since` 约束：合法月份格式（`YYYY-MM` 且 01~12），非法值 CLI 非零退出；增量跑与全量跑的 interim 产物逐行一致（守卫测试 `test_v37_incremental_etl.py` 断言）。增量省的是旧分区的清洗计算与明细重写；去重与 outlier 阈值仍基于全量 raw 计算（全局口径参数不能按切片重算）。跑完须重跑 rfm 及后续 stage 刷新 marts（WARNING 留痕）。
+- `--reuse-model` 约束：仅当 `data/models/churn_gbdt_<训练窗口>.pkl` 存在且窗口匹配时生效；基线模型（LR/RF）仍重训、指标照常回算，`model_reused` 字段如实记录。
 - 看板数据目录可用环境变量 `RETAILINSIGHT_MARTS` 重定向（`retailinsight/dashboard/app.py`）——AppTest 测试隔离与多份产物对比都靠它。
+- 全局配置开关（观察窗/标签窗/成本比/种子等 7 项）支持 `RETAILINSIGHT_*` 环境变量覆盖，默认值不变（v3.7 P0-2）。
 
 ## 五、降级契约（3 条，全部显式留痕）
 

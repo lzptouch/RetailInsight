@@ -71,7 +71,8 @@ def write_quality_report(report: dict, path: Path | None = None) -> Path:
         lines.append(f"| {k} | {mb.get(k, 0.0):.4%} | {ma.get(k, 0.0):.4%} | {how} |")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines), encoding="utf-8")
-    (path.parent / "数据质量报告.json").write_text(
+    # json 文件名跟随 md（增量报告写 数据质量报告_增量_<since>.md 时不覆盖全量 json）
+    (path.parent / f"{path.stem}.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
 
     # HTML 版（自包含，便于直接发给业务方）

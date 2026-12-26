@@ -216,13 +216,21 @@ def test_write_quality_report_does_not_touch_real_artifacts(tmp_path):
 
 
 def test_write_quality_report_html_follows_md_path(tmp_path):
-    """md / json / html 三份产物应落在同一个目录（同一个入参决定）。"""
+    """md / json / html 三份产物应落在同一个目录（同一个入参决定）。
+
+    v3.7 起 json 文件名跟随 md stem（原为硬编码「数据质量报告.json」）：
+    增量 ETL 写 ``数据质量报告_增量_<since>.md`` 时不再覆盖全量 json。
+    默认路径（stem = 数据质量报告）的产物名与历史行为一致。
+    """
     from retailinsight.etl.quality import build_quality_report, write_quality_report
 
     rep = build_quality_report({"members": 10}, {"members": 9}, {"dedup_removed": 1})
     write_quality_report(rep, tmp_path / "sub" / "q.md")
     assert (tmp_path / "sub" / "q.html").exists()
-    assert (tmp_path / "sub" / "数据质量报告.json").exists()
+    assert (tmp_path / "sub" / "q.json").exists()
+    # 默认路径：json 仍叫 数据质量报告.json（入库产物名不变，v3.4 契约保持）
+    write_quality_report(rep, tmp_path / "sub2" / "数据质量报告.md")
+    assert (tmp_path / "sub2" / "数据质量报告.json").exists()
 
 
 # ------------------------------------------------- 缺陷 3：缺 dashboard stage

@@ -196,7 +196,15 @@ def main() -> None:
     run.add_argument("--reuse-model", action="store_true",
                      help="churn stage 专用：训练窗口未变时加载已落盘的模型工件，"
                           "跳过 GBDT 超参搜索与拟合（基线模型仍会重训，指标照常回算）")
+    run.add_argument("--since", default=None,
+                     help="etl stage 专用：YYYY-MM，只重跑该月及以后的明细分区（增量模式，"
+                          "跑完须重跑 rfm 及后续 stage 刷新 marts）")
     args = parser.parse_args()
+
+    if args.since is not None:
+        import re
+        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", args.since):
+            parser.error("--since 必须是合法的 YYYY-MM 月份")
 
     stages = ALL_STAGES if args.stage == "all" else [args.stage]
     for s in stages:
@@ -206,7 +214,7 @@ def main() -> None:
             stage_gen(args.scale, args.seed, args.members, args.chunk_size)
         elif s == "etl":
             from retailinsight.etl.pipeline import run_etl
-            run_etl()
+            run_etl(since=args.since)
         elif s == "rfm":
             stage_rfm()
         elif s == "cluster":

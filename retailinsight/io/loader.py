@@ -34,6 +34,30 @@ def write_partitioned(df: pd.DataFrame, dir_path: Path, partition_col: str) -> P
     return dir_path
 
 
+def replace_partitions(df: pd.DataFrame, dir_path: Path, partition_col: str,
+                       months: list[str]) -> Path:
+    """只重写 ``months`` 列出的分区，其余分区**原样保留**（增量 ETL 用）。
+
+    与 ``write_partitioned`` 的「整体重写」语义不同：增量模式下旧分区已在盘上，
+    重读重写既慢又可能引入新旧口径差异。语义与整体重写对齐 —— 目标分区先清空再写
+    ``part-0.parquet``；数据里已不存在的月份分区会被**删除**（与全量跑结果一致）。
+    """
+    import shutil
+
+    dir_path = Path(dir_path)
+    dir_path.mkdir(parents=True, exist_ok=True)
+    wanted = {str(m) for m in months}
+    for stale in dir_path.iterdir():
+        if stale.is_dir() and stale.name in {f"{partition_col}={m}" for m in wanted}:
+            shutil.rmtree(stale)
+    sub = df[df[partition_col].astype(str).isin(wanted)]
+    for value, part in sub.groupby(partition_col, observed=True, sort=True):
+        target = dir_path / f"{partition_col}={value}"
+        target.mkdir(parents=True, exist_ok=True)
+        part.drop(columns=[partition_col]).to_parquet(target / "part-0.parquet", index=False)
+    return dir_path
+
+
 def append_partitioned(df: pd.DataFrame, dir_path: Path, partition_col: str,
                        part_name: str) -> Path:
     """向已有分区目录**追加**一个 part 文件（不清空旧分区）。
