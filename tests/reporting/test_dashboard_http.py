@@ -90,6 +90,13 @@ def test_dashboard_serves_with_slim_marts(dashboard):
     assert "RetailInsight" in html
 
 
+@pytest.mark.parametrize("route", ["/", "/segments", "/products", "/churn", "/explore"])
+def test_all_routes_serve(dashboard, route: str):
+    """v4.1 多页面：5 个路由都必须可直达（左侧栏导航的目标地址）。"""
+    with urllib.request.urlopen(dashboard + route, timeout=5) as r:
+        assert r.status == 200, f"{route} 返回 {r.status}"
+
+
 def test_dashboard_starts_without_optional_marts(tmp_path):
     """缺可选产物（聚类/SKU/门店规则）时看板仍须启动（不同产出组合都能看）。"""
     d = tmp_path / "marts"
