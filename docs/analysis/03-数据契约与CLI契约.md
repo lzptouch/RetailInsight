@@ -37,12 +37,13 @@
 | gen | —（scale/seed/members/chunk_size 参数） | `data/raw/*.parquet`（明细可分区） |
 | etl | raw | `data/interim/*` + 质量报告三件套 |
 | rfm | interim/transactions | `MART_RFM` |
-| cluster | MART_RFM + interim | `MART_CLUSTER` + `reports/metrics/metrics_cluster.json` |
+| cluster | MART_RFM + interim | `MART_CLUSTER` + `metrics_cluster.json` + `data/models/cluster_kmeans_<截止日>.pkl` 工件 |
 | rules / rules_sku / rules_store | interim 明细 | `MART_RULES` + SKU/门店规则表 |
-| churn | interim + ITEMS_DIR | `MART_CHURN` + `reports/metrics/metrics_churn.json` |
+| churn | interim + ITEMS_DIR | `MART_CHURN` + `metrics_churn.json` + `data/models/churn_gbdt_<窗口>.pkl` 工件 |
 | profile | members/txn/items/products + MART_RFM + MART_CHURN | `MART_PROFILE` + `reports/metrics/metrics_clv.json` |
 | warehouse | interim | `data/*.duckdb` 星型模型 + 一致性断言 |
-| reports | MART_RFM/CHURN/RULES | Excel + 13 图 |
+| uplift | MART_CHURN + members 埋点 | `metrics_uplift.json`（P1-4，无 mart） |
+| reports | MART_RFM/CHURN/RULES | Excel + 13 图 + **挽留名单 csv**（P1-3） |
 | report | 各 mart + metrics json | `reports/决策建议报告.md`（模板回填） |
 | cards | MART_PROFILE + MART_RFM | `reports/客群画像.md` |
 | segment_compare | MART_PROFILE/RFM/CLUSTER | `mart_segment_conflict` + `reports/客群方法差异论证.md` |
@@ -85,6 +86,9 @@ python -m retailinsight.cli run --stage <16选1|all>
 | `metrics_churn.json` | churn | AUC/KS/lift、backend（lightgbm/histgb）、阈值与成本系数 |
 | `metrics_cluster.json` | cluster | 轮廓系数、ARI、各特征空间评估、神谕上界 |
 | `metrics_clv.json` | profile | 双口径 MAE/Spearman/偏差、cutoff、horizon_months、gross_margin |
+| `metrics_uplift.json` | uplift（P1-4） | 仿真挽回率/uplift/分组质量 + 人群明细 + S1 假设对标结论 |
+
+v3.7 起四份 json 均含 `params` 实验留痕块（P0-4：种子/特征/切分/成本系数）；churn/cluster 另含 `model_artifact` 追溯块（P0-3：文件名+sha256+训练窗口）。结构守卫：`tests/guards/test_v37_p0_engineering.py`。
 
 这些 json 是**报告回填与面试答辩的事实来源**，也是降级留痕的载体。
 

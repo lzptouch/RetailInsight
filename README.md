@@ -8,8 +8,8 @@
 最终产出**含量化测算**的门店级运营与采购建议。
 
 <img src="https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white" alt="Python 3.13">
-<img src="https://img.shields.io/badge/tests-200%20passed-brightgreen" alt="200 passed">
-<img src="https://img.shields.io/badge/coverage-82.78%25-green" alt="coverage 82.78%">
+<img src="https://img.shields.io/badge/tests-241%20passed-brightgreen" alt="241 passed">
+<img src="https://img.shields.io/badge/coverage-83.84%25-green" alt="coverage 83.84%">
 <img src="https://img.shields.io/badge/lint-ruff%20clean-blue" alt="ruff clean">
 
 <br><br>
@@ -52,6 +52,7 @@
 | GBDT 对照 | LightGBM AUC 0.8179（增益 +0.0184 未达标）—— 经 6 组敏感性实验确认为当前数据窗口的天花板 |
 | CLV 回测 | 91 天时间外：金额 MAE **229.3 vs 270.8（降 15.3%）**，偏差从 +74.4 元压到 **−1.4 元** |
 | 聚类选型 | K-Means 0.4165 / GMM 0.2536（碎群 0.7%）/ DBSCAN 0.0422（噪声 5.2%）→ 结论由规则化准则给出 |
+| 挽留增益实证（uplift 仿真） | 埋点响应率 + 半群发券仿真：挽回率 **12.9%** 落在 S1 假设 10%~20% 内，uplift **12.2pp**（合成数据仿真实证，不替代真实 A/B） |
 
 ### 商品与关联
 
@@ -70,12 +71,12 @@
 | 分块流式生成 | 20 万会员 / 1,200 万明细 **5.2s** 完成，峰值内存 ≈1.0GB、落盘 108MB |
 | DuckDB 星型模型 | SQL 版 RFM 与 pandas 版 **35,650 行零差异** |
 | 明细分区 | 按月分区，读最近 3 个月仅占全量 **20.2%** |
-| 测试 | **200 个用例 / 覆盖率 82.78%**，含 Streamlit `AppTest` 看板端到端 |
-| 看板 | Streamlit 4 页，plotly 点选下钻，首屏实测 **0.51s** |
+| 测试 | **241 个用例 / 覆盖率 83.84%**，含 Streamlit `AppTest` 看板端到端 + 真实浏览器交互验证 |
+| 看板 | Streamlit 5 页，plotly 点选下钻 + 自助明细查询，首屏实测 **0.51s** |
 
 ### 交付物
 
-Excel 报表（6 sheet）· **13 张分析图** · 决策建议报告（8 条建议全部含量化测算）· 客群画像卡片（8 群各一页）· 性能压测报告（scale 5）· 数据质量报告（md + json + 自包含 HTML）· 5 个**已执行**的 Notebook
+Excel 报表（6 sheet）· **13 张分析图** · 决策建议报告（8 条建议全部含量化测算，S1 含挽留名单与 uplift 仿真预检）· 客群画像卡片（8 群各一页）· **挽留名单**（触达名单 + 规则表券面额）· 性能压测报告（scale 5）· 数据质量报告（md + json + 自包含 HTML + 增量报告 + history 归档）· metrics 四件套（churn/cluster/clv/**uplift**）· 5 个**已执行**的 Notebook
 
 ---
 
@@ -113,11 +114,15 @@ python scripts/fix_lightgbm_dylib.py
 make all
 # 或：python -m retailinsight.cli run --stage all --scale 0.3
 # stage：gen etl rfm cluster rules rules_sku rules_store churn
-#        profile warehouse reports report cards segment_compare
+#        uplift profile warehouse reports report cards segment_compare
 #       （dashboard = 交互式看板，不进 all，单独跑）
+# 常用可选开关：
+#   --since 2022-01   etl 增量模式（只重跑该月及以后的明细分区）
+#   --reuse-model     churn 复用已落盘模型工件（窗口未变时约省一半耗时）
+# 关键配置可用 env 覆盖：RETAILINSIGHT_OBS_WINDOW_DAYS / _COST_FALSE_NEGATIVE 等
 
 # 4) 测试（覆盖率门禁 ≥60%）
-make test                     # 200 个用例
+make test                     # 241 个用例
 make cov                      # 覆盖率明细
 
 # 5) 看板
