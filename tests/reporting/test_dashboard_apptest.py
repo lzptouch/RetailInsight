@@ -60,15 +60,29 @@ def test_app_runs_without_exception(marts):
 def test_five_tabs_are_rendered(marts):
     at = _run()
     labels = [t.label for t in at.tabs]
-    assert labels == ["经营驾驶舱", "客群分析", "商品洞察", "流失预警", "自助明细"]
+    assert labels == ["📊 经营驾驶舱", "👥 客群分析", "🛍️ 商品洞察", "⚠️ 流失预警", "🔍 自助明细"]
+
+
+def test_sidebar_shows_data_snapshot(marts):
+    """侧边栏数据快照必须来自真实 mart（窗口/会员数），不能是写死的文案。"""
+    at = _run()
+    assert not at.exception
+    rfm = pd.read_parquet(marts / "mart_rfm.parquet")
+    monthly = pd.read_parquet(marts / "mart_monthly.parquet")
+    md = " ".join(m.value for m in at.markdown)
+    assert f"{len(rfm):,}" in md                      # 分析会员数
+    assert str(monthly["month"].astype(str).min()) in md   # 窗口起始月
+    assert "只读" in md                                # 口径纪律提示
 
 
 def test_kpi_metrics_match_data(marts):
     at = _run()
     rfm = pd.read_parquet(marts / "mart_rfm.parquet")
+    churn = pd.read_parquet(marts / "mart_churn_score.parquet")
     metrics = {m.label: m.value for m in at.metric}
     assert metrics["分析会员数"] == f"{len(rfm):,}"
     assert "总净消费额（万元）" in metrics
+    assert metrics["高危会员数"] == f"{(churn['risk_level'] == '高').sum():,}"
 
 
 def test_down_drill_panel_shows_a_member(marts):

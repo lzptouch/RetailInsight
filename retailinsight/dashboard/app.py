@@ -27,7 +27,20 @@ MARTS = Path(os.environ.get("RETAILINSIGHT_MARTS") or ROOT / "data" / "marts")
 # 渲染完成」的耗时；@st.cache_data 命中缓存时这个值会显著变小。
 _T0 = time.perf_counter()
 
-st.set_page_config(page_title="RetailInsight 商超会员画像看板", layout="wide")
+st.set_page_config(page_title="RetailInsight 商超会员画像看板",
+                   page_icon="🛒", layout="wide")
+
+# 界面净化：隐藏 Streamlit 托管元素的 MainMenu / Deploy / footer。
+# 只藏这三样——数据表格自带的「Download as CSV」工具条是有用功能，不动。
+# （选择器按 streamlit 1.67 实测：Deploy = stBaseButton-header，菜单 = stMainMenuButton）
+st.markdown("""
+<style>
+#MainMenu {visibility: hidden;}
+footer {visibility: hidden;}
+[data-testid="stBaseButton-header"] {display: none;}
+[data-testid="stMainMenuButton"] {display: none;}
+</style>
+""", unsafe_allow_html=True)
 
 
 @st.cache_data(ttl=3600)
@@ -44,33 +57,47 @@ def load_optional(name: str) -> pd.DataFrame | None:
     return pd.read_parquet(p)
 
 
+# 预载驾驶舱所需的两张表（缓存命中，先于侧边栏渲染以便展示真实数据快照）
+rfm = load("mart_rfm")
+monthly = load("mart_monthly")
+
 st.title("RetailInsight · 商超会员用户画像看板")
 tab1, tab2, tab3, tab4, tab5 = st.tabs(
-    ["经营驾驶舱", "客群分析", "商品洞察", "流失预警", "自助明细"])
+    ["📊 经营驾驶舱", "👥 客群分析", "🛍️ 商品洞察", "⚠️ 流失预警", "🔍 自助明细"])
 
-# 首屏计时（放在标题之后、内容之前取一个中间值，最终值在脚本末尾刷新）
+# ---- 侧边栏：数据快照与口径纪律（计时展示占位在底部统一刷新）----
 _st = st.sidebar.empty()
+with st.sidebar:
+    st.caption("DATA SNAPSHOT")
+    _months = monthly["month"].astype(str)
+    st.markdown(
+        f"**数据窗口**　{_months.min()} ~ {_months.max()}（{len(_months)} 个月）  \n"
+        f"**分析会员**　{len(rfm):,} 人")
+    st.divider()
+    st.caption("口径纪律")
+    st.markdown("看板只读 `data/marts/`，指标不在此重算；"
+                "口径单一真相源在 `retailinsight/features/`。")
 
 with tab1:
     st.subheader("核心指标")
-    rfm = load("mart_rfm")
-    c1, c2, c3, c4 = st.columns(4)
+    churn_kpi = load("mart_churn_score")
+    c1, c2, c3, c4, c5 = st.columns(5)
     c1.metric("分析会员数", f"{len(rfm):,}")
     c2.metric("总净消费额（万元）", f"{rfm['monetary'].sum() / 1e4:,.1f}")
     c3.metric("人均消费（元）", f"{rfm['monetary'].mean():,.0f}")
     c4.metric("人均消费频次（次）", f"{rfm['frequency'].mean():.1f}")
+    c5.metric("高危会员数", f"{(churn_kpi['risk_level'] == '高').sum():,}")
 
     st.subheader("月度 GMV 趋势（含环比/同比）")
-    monthly = load("mart_monthly")
     st.line_chart(monthly.set_index(monthly["month"].astype(str))["gmv"])
     st.dataframe(monthly.assign(month=monthly["month"].astype(str)),
-                 use_container_width=True)
+                 width='stretch')
 
     st.subheader("季度 GMV（含环比/同比）")
     quarterly = load("mart_quarterly")
     st.bar_chart(quarterly.set_index(quarterly["quarter"].astype(str))["gmv"])
     st.dataframe(quarterly.assign(quarter=quarterly["quarter"].astype(str)),
-                 use_container_width=True)
+                 width='stretch')
 
 with tab2:
     st.subheader("RFM 客群结构")
@@ -78,7 +105,7 @@ with tab2:
            .agg(会员数=("member_id", "count"), 人均净消费=("monetary", "mean"),
                 平均未消费天数=("recency_days", "mean"), 人均频次=("frequency", "mean"))
            .round(1).sort_values("会员数", ascending=False))
-    st.dataframe(seg, use_container_width=True)
+    st.dataframe(seg, width='stretch')
     st.bar_chart(seg["会员数"])
 
     # ---------------- 交互散点 + 点选下钻（R-4）----------------
@@ -115,10 +142,10 @@ with tab2:
                     "frequency": "消费频次", color_col: color_col})
         fig.update_traces(marker={"opacity": 0.65, "line": {"width": 0.5}})
         event = st.plotly_chart(fig, on_select="rerun", selection_mode="points",
-                                use_container_width=True)
+                                width='stretch')
 
         st.dataframe(view.sample(min(500, len(view)), random_state=42),
-                     use_container_width=True)
+                     width='stretch')
 
     with right:
         st.subheader("会员下钻详情")
@@ -163,28 +190,27 @@ with tab2:
             }).round(1)
             cmp["差异"] = (cmp["该会员"] / cmp["客群均值"].replace(0, pd.NA) - 1).map(
                 lambda x: f"{x:+.1%}" if pd.notna(x) else "-")
-            st.dataframe(cmp, use_container_width=True)
+            st.dataframe(cmp, width='stretch')
 
 with tab3:
     st.subheader("关联规则 Top 30（品类级）")
     rules = load("mart_basket_rules")
-    st.dataframe(rules.head(30), use_container_width=True)
+    st.dataframe(rules.head(30), width='stretch')
 
     sku_rules = load_optional("mart_basket_rules_sku")
     if sku_rules is not None:
         st.subheader("关联规则（SKU 级 · 单品级陈列建议）")
         st.caption(f"共 {len(sku_rules):,} 条，前 10 条按 lift 排序")
-        st.dataframe(sku_rules.head(10), use_container_width=True)
+        st.dataframe(sku_rules.head(10), width='stretch')
 
     store_rules = load_optional("mart_basket_rules_store")
     if store_rules is not None:
         st.subheader("分门店关联规则（Top 20）")
-        st.dataframe(store_rules.head(20), use_container_width=True)
+        st.dataframe(store_rules.head(20), width='stretch')
 
     st.subheader("品类结构与时段")
-    monthly = load("mart_monthly")
     st.dataframe(monthly.assign(month=monthly["month"].astype(str)),
-                 use_container_width=True)
+                 width='stretch')
 
 with tab4:
     st.subheader("流失预警名单")
@@ -195,7 +221,12 @@ with tab4:
             "monetary", "top_shap_feature"]
     cols = [c for c in cols if c in churn.columns]
     view = churn[churn["risk_level"] == risk].sort_values("churn_prob", ascending=False)
-    st.dataframe(view[cols].head(1000), use_container_width=True)
+    show = view[cols].head(1000)
+    # 概率列色阶：颜色越深风险越高，运营扫一眼就能定位头部名单
+    styled = (show.style
+              .background_gradient(subset=["churn_prob"], cmap="Reds")
+              .format({"churn_prob": "{:.1%}"}))
+    st.dataframe(styled, width='stretch')
     st.download_button("导出高危名单 CSV",
                        churn[churn["risk_level"] == "高"][cols].to_csv(index=False),
                        "high_risk_members.csv", "text/csv")
@@ -221,14 +252,26 @@ with tab5:
         f_store = st.multiselect("门店", stores, default=stores)
         f_seg = st.multiselect("客群", segs, default=segs)
         view = prof[prof["store_id"].isin(f_store) & prof["rfm_segment"].isin(f_seg)]
+        col_cfg = {
+            "monetary": st.column_config.NumberColumn("净消费额（元）", format="¥%d"),
+            "clv": st.column_config.NumberColumn("CLV（元）", format="¥%d"),
+            "recency_days": st.column_config.NumberColumn("距上次消费（天）", format="%d"),
+        }
+        if "churn_prob" in prof.columns:
+            col_cfg["churn_prob"] = st.column_config.NumberColumn("流失概率", format="%.1%")
     else:
         monthly = load("mart_monthly").assign(month=lambda d: d["month"].astype(str))
         months = monthly["month"].tolist()
         f_month = st.multiselect("月份", months, default=months)
         view = monthly[monthly["month"].isin(f_month)]
+        col_cfg = {
+            "gmv": st.column_config.NumberColumn("GMV（元）", format="¥%d"),
+            "aov": st.column_config.NumberColumn("客单价（元）", format="¥%.1f"),
+            "member_penetration": st.column_config.NumberColumn("会员渗透率", format="%.1%"),
+        }
 
     st.metric("筛选结果行数", f"{len(view):,}")
-    st.dataframe(view, use_container_width=True)
+    st.dataframe(view, width='stretch', column_config=col_cfg)
     st.download_button("导出筛选结果 CSV", view.to_csv(index=False),
                        "mart_detail.csv", "text/csv")
 
