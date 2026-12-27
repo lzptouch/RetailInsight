@@ -15,7 +15,9 @@ dependencies = [
     "openpyxl>=3.1",
     "scikit-learn>=1.4",
     "mlxtend>=0.23",
-    "streamlit>=1.30",
+    # 看板前端（v4.0 起从 Streamlit 换为 NiceGUI）：Vue/Quasar 组件的现代
+    # Material 界面、原生暗色模式、plotly 选点事件；内嵌 uvicorn，无 node 工具链。
+    "nicegui>=2.0",
     # 以下 4 项曾被漏声明（v3.4 修复）：缺 duckdb 则 `--stage all` 在 warehouse 崩、
     # 缺 plotly 则看板启动即崩、缺 shap 则逐会员归因静默清空（不报错，只是列全空）。
     # 它们是**主链路必经**，因此必须进主依赖，不能放可选组。

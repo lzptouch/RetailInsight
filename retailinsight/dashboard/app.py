@@ -1,280 +1,337 @@
-"""Streamlit 看板：经营驾驶舱 / 客群分析 / 商品洞察 / 流失预警 / 自助明细。
+"""NiceGUI 看板（v4.0 前端重写：Streamlit → NiceGUI）。
 
-启动：.venv/bin/streamlit run retailinsight/dashboard/app.py
-数据源只读 data/marts/，不在看板里重算指标（口径单一真相源在 retailinsight/features）。
+为什么换框架：Streamlit 的渲染模型是「整脚本重跑 + 服务端装配 HTML」，
+界面控制力弱（托管元素遮挡、样式定制受限）；NiceGUI 基于 Vue/Quasar，
+默认现代 Material 风格、原生暗色模式、真正的组件级交互（plotly 选点事件、
+表格虚拟滚动、按钮下载），Python 单文件交付、无 node 工具链——保持
+「不引重型前端」的项目约束（对齐计划 §六 的不对齐决策不变）。
 
-交互设计（计划 §6.2 / §九 / R-4）
---------------------------------
-- **plotly 散点（R × M，气泡=频次）**：hover 显示会员摘要
-- **点选下钻**：点击任意散点 → 右侧展示该会员完整画像 + 同客群对比
-- **客群筛选联动**：左侧筛选客群，散点与明细同步过滤
+口径纪律不变：只读 `data/marts/`（`RETAILINSIGHT_MARTS` 可重定向，
+测试隔离与多份数据对比仍靠它），指标不在看板重算。
+
+启动：python -m retailinsight.dashboard.app [--port 8501]
 """
+import argparse
+import logging
 import os
-import time
 from pathlib import Path
 
 import pandas as pd
 import plotly.express as px
-import streamlit as st
+import plotly.io as pio
+from nicegui import ui
+
+from retailinsight.dashboard.drilldown import picked_member_id
+
+pio.templates.default = "plotly_dark"   # 图表暗色模板，与看板主题一致
+
+log = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-# 允许用环境变量指向另一套产物目录：自动化测试（streamlit AppTest）与
-# 「换一份数据看看」都靠它，避免测试去读写仓库里的真实产物。
+# 允许用环境变量指向另一套产物目录（自动化测试与「换一份数据看看」）
 MARTS = Path(os.environ.get("RETAILINSIGHT_MARTS") or ROOT / "data" / "marts")
 
-# ---- 首屏计时（计划 §11 W5 验收：首屏 < 3 秒）----
-# Streamlit 每次交互都会重跑脚本，所以计时口径是「脚本从开始跑到首屏内容
-# 渲染完成」的耗时；@st.cache_data 命中缓存时这个值会显著变小。
-_T0 = time.perf_counter()
-
-st.set_page_config(page_title="RetailInsight 商超会员画像看板",
-                   page_icon="🛒", layout="wide")
-
-# 界面净化：隐藏 Streamlit 托管元素的 MainMenu / Deploy / footer。
-# 只藏这三样——数据表格自带的「Download as CSV」工具条是有用功能，不动。
-# （选择器按 streamlit 1.67 实测：Deploy = stBaseButton-header，菜单 = stMainMenuButton）
-st.markdown("""
-<style>
-#MainMenu {visibility: hidden;}
-footer {visibility: hidden;}
-[data-testid="stBaseButton-header"] {display: none;}
-[data-testid="stMainMenuButton"] {display: none;}
-</style>
-""", unsafe_allow_html=True)
+# ---------------------------------------------------------------- 数据（启动时只读载入）
+DATA: dict[str, pd.DataFrame] = {}
 
 
-@st.cache_data(ttl=3600)
-def load(name: str) -> pd.DataFrame:
-    return pd.read_parquet(MARTS / f"{name}.parquet")
+def _load() -> None:
+    names = ["mart_rfm", "mart_monthly", "mart_quarterly", "mart_member_profile",
+             "mart_basket_rules", "mart_churn_score"]
+    optional = ["mart_cluster", "mart_basket_rules_sku", "mart_basket_rules_store"]
+    for name in names:
+        DATA[name] = pd.read_parquet(MARTS / f"{name}.parquet")
+    for name in optional:
+        p = MARTS / f"{name}.parquet"
+        if p.exists():
+            DATA[name] = pd.read_parquet(p)
+    log.info("[dashboard] 已载入 %d 张 mart（%s）", len(DATA), MARTS)
 
 
-@st.cache_data(ttl=3600)
-def load_optional(name: str) -> pd.DataFrame | None:
-    """可选产物（不存在时返回 None，让看板在不同产出组合下都能起）。"""
-    p = MARTS / f"{name}.parquet"
-    if not p.exists():
-        return None
-    return pd.read_parquet(p)
+# ---------------------------------------------------------------- 图表（模块级缓存，plotly 浏览器端渲染）
+FIGS: dict[str, object] = {}
 
 
-# 预载驾驶舱所需的两张表（缓存命中，先于侧边栏渲染以便展示真实数据快照）
-rfm = load("mart_rfm")
-monthly = load("mart_monthly")
+def _build_figs() -> None:
+    monthly = DATA["mart_monthly"]
+    FIGS["monthly_gmv"] = px.line(
+        monthly, x=monthly["month"].astype(str), y="gmv", markers=True,
+        labels={"gmv": "GMV（元）", "x": "月份"}, title="月度 GMV 趋势")
+    quarterly = DATA["mart_quarterly"]
+    FIGS["quarterly_gmv"] = px.bar(
+        quarterly, x=quarterly["quarter"].astype(str), y="gmv",
+        labels={"gmv": "GMV（元）", "x": "季度"}, title="季度 GMV")
 
-st.title("RetailInsight · 商超会员用户画像看板")
-tab1, tab2, tab3, tab4, tab5 = st.tabs(
-    ["📊 经营驾驶舱", "👥 客群分析", "🛍️ 商品洞察", "⚠️ 流失预警", "🔍 自助明细"])
+    profile = DATA["mart_member_profile"]
+    cluster = DATA.get("mart_cluster")
+    plot_df = profile.dropna(subset=["recency_days", "monetary", "frequency"]).copy()
+    plot_df["客群"] = plot_df["rfm_segment"]
+    color_col = "客群"
+    if cluster is not None and "cluster_name" in cluster.columns:
+        plot_df = plot_df.merge(cluster[["member_id", "cluster_name"]],
+                                on="member_id", how="left")
+        color_col = "cluster_name"
+    FIGS["scatter"] = px.scatter(
+        plot_df, x="recency_days", y="monetary", color=color_col,
+        size="frequency", hover_name="member_id",
+        custom_data=["member_id"],
+        log_y=True, opacity=0.65,
+        title="R 值（距上次消费天数）× M 值（净消费额），气泡大小=消费频次",
+        labels={"recency_days": "R 值（距上次消费天数）",
+                "monetary": "M 值（净消费额，元，对数轴）",
+                "frequency": "消费频次", color_col: "聚类"})
+    FIGS["churn_hist"] = px.histogram(
+        DATA["mart_churn_score"], x="churn_prob", nbins=50,
+        labels={"churn_prob": "流失概率"}, title="流失概率分布")
 
-# ---- 侧边栏：数据快照与口径纪律（计时展示占位在底部统一刷新）----
-_st = st.sidebar.empty()
-with st.sidebar:
-    st.caption("DATA SNAPSHOT")
-    _months = monthly["month"].astype(str)
-    st.markdown(
-        f"**数据窗口**　{_months.min()} ~ {_months.max()}（{len(_months)} 个月）  \n"
-        f"**分析会员**　{len(rfm):,} 人")
-    st.divider()
-    st.caption("口径纪律")
-    st.markdown("看板只读 `data/marts/`，指标不在此重算；"
-                "口径单一真相源在 `retailinsight/features/`。")
 
-with tab1:
-    st.subheader("核心指标")
-    churn_kpi = load("mart_churn_score")
-    c1, c2, c3, c4, c5 = st.columns(5)
-    c1.metric("分析会员数", f"{len(rfm):,}")
-    c2.metric("总净消费额（万元）", f"{rfm['monetary'].sum() / 1e4:,.1f}")
-    c3.metric("人均消费（元）", f"{rfm['monetary'].mean():,.0f}")
-    c4.metric("人均消费频次（次）", f"{rfm['frequency'].mean():.1f}")
-    c5.metric("高危会员数", f"{(churn_kpi['risk_level'] == '高').sum():,}")
+# ---------------------------------------------------------------- UI 组件工厂
+def kpi_card(label: str, value: str) -> None:
+    with ui.card().classes("flex flex-col items-center py-3 w-full"):
+        ui.label(value).classes("text-2xl font-bold")
+        ui.label(label).classes("text-xs text-grey mt-1")
 
-    st.subheader("月度 GMV 趋势（含环比/同比）")
-    st.line_chart(monthly.set_index(monthly["month"].astype(str))["gmv"])
-    st.dataframe(monthly.assign(month=monthly["month"].astype(str)),
-                 width='stretch')
 
-    st.subheader("季度 GMV（含环比/同比）")
-    quarterly = load("mart_quarterly")
-    st.bar_chart(quarterly.set_index(quarterly["quarter"].astype(str))["gmv"])
-    st.dataframe(quarterly.assign(quarter=quarterly["quarter"].astype(str)),
-                 width='stretch')
+def df_table(df: pd.DataFrame, limit: int = 1000, **kwargs) -> ui.table:
+    """展示用表格：截断 + float 列保留两位（原始精度保留在数据与导出里）。
 
-with tab2:
-    st.subheader("RFM 客群结构")
-    seg = (rfm.groupby("rfm_segment")
-           .agg(会员数=("member_id", "count"), 人均净消费=("monetary", "mean"),
-                平均未消费天数=("recency_days", "mean"), 人均频次=("frequency", "mean"))
-           .round(1).sort_values("会员数", ascending=False))
-    st.dataframe(seg, width='stretch')
-    st.bar_chart(seg["会员数"])
+    float32 列必须先转 float64 再 round——marts 经 optimize_dtypes 后是
+    float32，直接序列化会把 309.4 展开成 309.3999938964844（浏览器实测）。
+    """
+    view = df.head(limit).reset_index(drop=True)
+    for col in view.select_dtypes("float").columns:
+        view[col] = view[col].astype("float64").round(2)
+    return ui.table.from_pandas(view, **kwargs)
 
-    # ---------------- 交互散点 + 点选下钻（R-4）----------------
-    st.subheader("会员分布交互图（点击散点下钻）")
-    profile = load("mart_member_profile")
-    cluster = load_optional("mart_cluster")
 
-    left, right = st.columns([3, 2])
-    with left:
-        seg_filter = st.multiselect(
-            "按客群筛选（联动下方散点与明细）",
-            sorted(profile["rfm_segment"].dropna().unique()))
-        view = profile if not seg_filter else profile[profile["rfm_segment"].isin(seg_filter)]
+# ---------------------------------------------------------------- 页面
+@ui.page("/")
+def main_page() -> None:
+    rfm = DATA["mart_rfm"]
+    monthly = DATA["mart_monthly"]
+    churn = DATA["mart_churn_score"]
+    months = monthly["month"].astype(str)
 
-        plot_df = view.dropna(subset=["recency_days", "monetary", "frequency"]).copy()
-        plot_df["客群"] = plot_df["rfm_segment"]
-        if cluster is not None and "cluster_name" in cluster.columns:
-            plot_df = plot_df.merge(cluster[["member_id", "cluster_name"]],
-                                    on="member_id", how="left")
-            color_col = "cluster_name"
-        else:
-            color_col = "客群"
+    with ui.header().classes("items-center"):
+        ui.label("🛒 RetailInsight · 商超会员用户画像看板").classes("text-h6")
+        ui.space()
+        dark = ui.dark_mode(True)
+        ui.switch("暗色", value=True).bind_value(dark).classes("ml-2")
 
-        fig = px.scatter(
-            plot_df, x="recency_days", y="monetary", color=color_col,
-            size="frequency", hover_name="member_id",
-            custom_data=["member_id"],   # 显式声明：选点事件按 member_id 下钻（见 drilldown.py）
-            hover_data={"客群": True, "recency_days": ":,.0f",
-                        "monetary": ":,.0f", "frequency": ":,.0f"},
-            log_y=True,
-            title="R 值（距上次消费天数）× M 值（净消费额），气泡大小=消费频次",
-            labels={"recency_days": "R 值（距上次消费天数）",
-                    "monetary": "M 值（净消费额，元，对数轴）",
-                    "frequency": "消费频次", color_col: color_col})
-        fig.update_traces(marker={"opacity": 0.65, "line": {"width": 0.5}})
-        event = st.plotly_chart(fig, on_select="rerun", selection_mode="points",
-                                width='stretch')
+    with ui.left_drawer(value=True).classes("p-4 gap-2"):
+        ui.label("DATA SNAPSHOT").classes("text-xs text-grey")
+        ui.markdown(f"**数据窗口**　{months.min()} ~ {months.max()}"
+                    f"（{len(months)} 个月）  \n**分析会员**　{len(rfm):,} 人")
+        ui.separator()
+        ui.label("口径纪律").classes("text-xs text-grey")
+        ui.markdown("看板只读 `data/marts/`，指标不在此重算；"
+                    "口径单一真相源在 `retailinsight/features/`。")
 
-        st.dataframe(view.sample(min(500, len(view)), random_state=42),
-                     width='stretch')
+    with ui.tabs().classes("w-full") as tabs:
+        t1 = ui.tab("📊 经营驾驶舱")
+        t2 = ui.tab("👥 客群分析")
+        t3 = ui.tab("🛍️ 商品洞察")
+        t4 = ui.tab("⚠️ 流失预警")
+        t5 = ui.tab("🔍 自助明细")
 
-    with right:
-        st.subheader("会员下钻详情")
-        from retailinsight.dashboard.drilldown import picked_member_id
-        picked = None
-        sel = (event or {}).get("selection", {}) if event else {}
-        points = sel.get("points", []) if isinstance(sel, dict) else []
-        if points:
-            mid = picked_member_id(points[0])
-            if mid is not None:
-                picked = view[view["member_id"] == mid].head(1)
+    with ui.tab_panels(tabs, value=t1).classes("w-full"):
+        # ---------------- 经营驾驶舱 ----------------
+        with ui.tab_panel(t1):
+            with ui.element("div").classes("grid grid-cols-2 md:grid-cols-5 gap-4 w-full my-4"):
+                kpi_card("分析会员数", f"{len(rfm):,}")
+                kpi_card("总净消费额（万元）", f"{rfm['monetary'].sum() / 1e4:,.1f}")
+                kpi_card("人均消费（元）", f"{rfm['monetary'].mean():,.0f}")
+                kpi_card("人均消费频次（次）", f"{rfm['frequency'].mean():.1f}")
+                kpi_card("高危会员数", f"{(churn['risk_level'] == '高').sum():,}")
+            ui.plotly(FIGS["monthly_gmv"]).classes("w-full")
+            df_table(monthly.assign(month=months), pagination=12)
+            ui.plotly(FIGS["quarterly_gmv"]).classes("w-full")
+            df_table(DATA["mart_quarterly"].assign(
+                quarter=DATA["mart_quarterly"]["quarter"].astype(str)), pagination=12)
 
-        if picked is None:
-            st.info("在上方散点图中**点击任意一个点**，即可查看该会员的完整画像与同客群对比。")
-            picked = view.head(1)
+        # ---------------- 客群分析 ----------------
+        with ui.tab_panel(t2):
+            profile = DATA["mart_member_profile"]
+            seg = (rfm.groupby("rfm_segment")
+                   .agg(会员数=("member_id", "count"), 人均净消费=("monetary", "mean"),
+                        平均未消费天数=("recency_days", "mean"), 人均频次=("frequency", "mean"))
+                   .round(1).sort_values("会员数", ascending=False).reset_index())
+            df_table(seg, pagination=12)
 
-        row = picked.iloc[0]
-        st.markdown(f"**会员 {int(row['member_id'])}**")
-        kv1, kv2 = st.columns(2)
-        kv1.metric("客群", str(row.get("rfm_segment", "-")))
-        kv2.metric("流失概率", f"{row['churn_prob']:.1%}"
-                   if pd.notna(row.get("churn_prob")) else "未覆盖")
-        kv1.metric("净消费额（元）", f"{row.get('monetary', 0):,.0f}")
-        kv2.metric("消费频次", f"{row.get('frequency', 0):.0f}")
-        kv1.metric("距上次消费（天）", f"{row.get('recency_days', 0):.0f}")
-        kv2.metric("CLV（元）", f"{row.get('clv', 0):,.0f}"
-                   if pd.notna(row.get("clv")) else "-")
-        st.caption(f"偏好品类：{row.get('top_categories', '-')}　"
-                   f"偏好品牌：{row.get('top_brands', '-')}　"
-                   f"折扣敏感度：{row.get('discount_sensitivity', 0):.2f}")
+            segs = sorted(profile["rfm_segment"].dropna().unique())
+            seg_filter = ui.select(segs, value=segs, multiple=True, label="按客群筛选",
+                                   with_input=True).classes("w-full")
+            with ui.row().classes("w-full no-wrap gap-4"):
+                scatter = ui.plotly(FIGS["scatter"]).classes("grow")
+                with ui.card().classes("w-80 shrink-0"):
+                    ui.label("会员下钻详情").classes("text-h6")
+                    drill = ui.column().classes("w-full gap-1")
 
-        seg_name = row.get("rfm_segment")
-        peers = view[view["rfm_segment"] == seg_name]
-        if len(peers) > 1:
-            st.markdown(f"**同客群对比**（{seg_name}，{len(peers):,} 人）")
-            cmp = pd.DataFrame({
-                "指标": ["人均净消费", "人均频次", "平均 R 值"],
-                "该会员": [row.get("monetary", 0), row.get("frequency", 0),
-                           row.get("recency_days", 0)],
-                "客群均值": [peers["monetary"].mean(), peers["frequency"].mean(),
-                             peers["recency_days"].mean()],
-            }).round(1)
-            cmp["差异"] = (cmp["该会员"] / cmp["客群均值"].replace(0, pd.NA) - 1).map(
-                lambda x: f"{x:+.1%}" if pd.notna(x) else "-")
-            st.dataframe(cmp, width='stretch')
+                    def show_member(mid: int | None) -> None:
+                        drill.clear()
+                        view = profile
+                        if seg_filter.value:
+                            view = view[view["rfm_segment"].isin(seg_filter.value)]
+                        row = (view[view["member_id"] == mid].head(1)
+                               if mid is not None else view.head(1))
+                        if len(row) == 0:
+                            with drill:
+                                ui.label("该会员不在当前筛选范围").classes("text-grey")
+                            return
+                        r = row.iloc[0]
+                        with drill:
+                            ui.label(f"**会员 {int(r['member_id'])}**").classes("text-h6")
+                            ui.markdown(
+                                f"客群 {r.get('rfm_segment', '-')} ｜ 流失概率 "
+                                f"{r['churn_prob']:.1%}" if pd.notna(r.get("churn_prob"))
+                                else f"客群 {r.get('rfm_segment', '-')}")
+                            ui.markdown(f"净消费额 **{r.get('monetary', 0):,.0f}** 元 ｜ "
+                                        f"频次 **{r.get('frequency', 0):.0f}** ｜ "
+                                        f"距上次消费 **{r.get('recency_days', 0):.0f}** 天")
+                            clv = r.get("clv")
+                            ui.markdown(f"CLV **{clv:,.0f}** 元" if pd.notna(clv) else "CLV 未覆盖")
+                            ui.markdown(f"偏好品类：{r.get('top_categories', '-')}  ")
+                            peers = view[view["rfm_segment"] == r.get("rfm_segment")]
+                            ui.markdown(f"同客群对比（{r.get('rfm_segment')}，{len(peers):,} 人）："
+                                        f"人均净消费 {peers['monetary'].mean():,.0f} 元，"
+                                        f"人均频次 {peers['frequency'].mean():.1f}")
 
-with tab3:
-    st.subheader("关联规则 Top 30（品类级）")
-    rules = load("mart_basket_rules")
-    st.dataframe(rules.head(30), width='stretch')
+                    # NiceGUI 事件对象是 GenericEventArguments，payload 在 .args
+                    scatter.on("plotly_click", lambda e: show_member(
+                        picked_member_id((e.args.get("points") or [{}])[0])))
 
-    sku_rules = load_optional("mart_basket_rules_sku")
-    if sku_rules is not None:
-        st.subheader("关联规则（SKU 级 · 单品级陈列建议）")
-        st.caption(f"共 {len(sku_rules):,} 条，前 10 条按 lift 排序")
-        st.dataframe(sku_rules.head(10), width='stretch')
+                    seg_filter.on_value_change(lambda: show_member(None))
+                    ui.label("在左侧散点图中点击任意一个点，查看该会员画像").classes("text-xs text-grey")
+                    show_member(None)
+            with ui.expansion("会员明细（抽样 500 条）", icon="table"):
+                df_table(profile.sample(min(500, len(profile)), random_state=42),
+                         pagination=15)
 
-    store_rules = load_optional("mart_basket_rules_store")
-    if store_rules is not None:
-        st.subheader("分门店关联规则（Top 20）")
-        st.dataframe(store_rules.head(20), width='stretch')
+        # ---------------- 商品洞察 ----------------
+        with ui.tab_panel(t3):
+            ui.label("关联规则 Top 30（品类级）").classes("text-h6")
+            rules = DATA["mart_basket_rules"]
+            df_table(rules.head(30), pagination=15)
+            sku = DATA.get("mart_basket_rules_sku")
+            if sku is not None:
+                ui.label(f"关联规则（SKU 级，前 10 条，共 {len(sku):,} 条）").classes("text-h6 mt-4")
+                df_table(sku.sort_values("lift", ascending=False).head(10), pagination=10)
+            store = DATA.get("mart_basket_rules_store")
+            if store is not None:
+                ui.label("分门店关联规则（Top 20）").classes("text-h6 mt-4")
+                df_table(store.sort_values("lift", ascending=False).head(20), pagination=10)
+            ui.label("品类结构与时段（月度经营）").classes("text-h6 mt-4")
+            df_table(monthly.assign(month=months), pagination=12)
 
-    st.subheader("品类结构与时段")
-    st.dataframe(monthly.assign(month=monthly["month"].astype(str)),
-                 width='stretch')
+        # ---------------- 流失预警 ----------------
+        with ui.tab_panel(t4):
+            ui.label("流失预警名单").classes("text-h6")
+            ui.label(f"高危会员 {(churn['risk_level'] == '高').sum():,} 人").classes("text-grey")
+            risk = ui.toggle(["低", "中", "高"], value="高").classes("my-2")
 
-with tab4:
-    st.subheader("流失预警名单")
-    churn = load("mart_churn_score")
-    st.caption(f"高危会员 {(churn['risk_level'] == '高').sum():,} 人")
-    risk = st.select_slider("风险等级", ["低", "中", "高"], value="高")
-    cols = ["member_id", "churn_prob", "risk_level", "recency_days", "frequency",
-            "monetary", "top_shap_feature"]
-    cols = [c for c in cols if c in churn.columns]
-    view = churn[churn["risk_level"] == risk].sort_values("churn_prob", ascending=False)
-    show = view[cols].head(1000)
-    # 概率列色阶：颜色越深风险越高，运营扫一眼就能定位头部名单
-    styled = (show.style
-              .background_gradient(subset=["churn_prob"], cmap="Reds")
-              .format({"churn_prob": "{:.1%}"}))
-    st.dataframe(styled, width='stretch')
-    st.download_button("导出高危名单 CSV",
-                       churn[churn["risk_level"] == "高"][cols].to_csv(index=False),
-                       "high_risk_members.csv", "text/csv")
+            cols = ["member_id", "churn_prob", "risk_level", "recency_days",
+                    "frequency", "monetary", "top_shap_feature"]
+            cols = [c for c in cols if c in churn.columns]
 
-    if "top_shap_feature" in churn.columns:
-        st.subheader("归因特征分布（逐会员 Top 归因）")
-        dist = churn["top_shap_feature"].value_counts().head(15).rename_axis("特征").reset_index(
-            name="会员数")
-        st.bar_chart(dist.set_index("特征")["会员数"])
+            def risk_table() -> ui.table:
+                view = (churn[churn["risk_level"] == risk.value]
+                        .sort_values("churn_prob", ascending=False))
+                tbl = df_table(view[cols], pagination={"rowsPerPage": 20})
+                # 概率列：透明度随概率渐变的红色背景 + 百分比格式。
+                # 用 Quasar 列插槽（body-cell-*）实现——NiceGUI 4 不再把
+                # "function..." 字符串当 JS 转换（v3.x 旧行为已移除）。
+                # Vue 对象语法绑定 :style，避免引号嵌套地狱。
+                tbl.add_slot(
+                    "body-cell-churn_prob",
+                    '<q-td :props="props" :style="{ backgroundColor: '
+                    "'rgba(198,40,40,' + Math.min(0.15 + props.value * 0.8, 0.95) + ')'"
+                    ', color: \'#fff\' }">{{ (props.value * 100).toFixed(1) + "%" }}</q-td>')
+                return tbl
 
-with tab5:
-    # P1-5 自助明细：门店 × 月份 × 客群 筛选 mart 明细 + CSV 导出。
-    # 口径纪律：只读 marts 不重算；会员级表没有月份维度（月份是月度经营表的轴），
-    # 因此按数据源分两套筛选——「自助」的边界是「mart 里有什么就筛什么」。
-    st.subheader("自助明细查询")
-    st.caption("按门店 / 客群 / 月份筛选 mart 明细，可导出 CSV；数据与 `data/marts` 完全一致（只读不重算）。")
-    src = st.radio("数据源", ["会员明细（mart_member_profile）", "月度经营（mart_monthly）"],
-                   horizontal=True)
-    if src.startswith("会员"):
-        prof = load("mart_member_profile")
-        stores = sorted(prof["store_id"].dropna().unique())
-        segs = sorted(prof["rfm_segment"].dropna().unique())
-        f_store = st.multiselect("门店", stores, default=stores)
-        f_seg = st.multiselect("客群", segs, default=segs)
-        view = prof[prof["store_id"].isin(f_store) & prof["rfm_segment"].isin(f_seg)]
-        col_cfg = {
-            "monetary": st.column_config.NumberColumn("净消费额（元）", format="¥%d"),
-            "clv": st.column_config.NumberColumn("CLV（元）", format="¥%d"),
-            "recency_days": st.column_config.NumberColumn("距上次消费（天）", format="%d"),
-        }
-        if "churn_prob" in prof.columns:
-            col_cfg["churn_prob"] = st.column_config.NumberColumn("流失概率", format="%.1%")
-    else:
-        monthly = load("mart_monthly").assign(month=lambda d: d["month"].astype(str))
-        months = monthly["month"].tolist()
-        f_month = st.multiselect("月份", months, default=months)
-        view = monthly[monthly["month"].isin(f_month)]
-        col_cfg = {
-            "gmv": st.column_config.NumberColumn("GMV（元）", format="¥%d"),
-            "aov": st.column_config.NumberColumn("客单价（元）", format="¥%.1f"),
-            "member_penetration": st.column_config.NumberColumn("会员渗透率", format="%.1%"),
-        }
+            risk_holder = ui.column().classes("w-full")
+            with risk_holder:
+                risk_table()
 
-    st.metric("筛选结果行数", f"{len(view):,}")
-    st.dataframe(view, width='stretch', column_config=col_cfg)
-    st.download_button("导出筛选结果 CSV", view.to_csv(index=False),
-                       "mart_detail.csv", "text/csv")
+            def refresh_risk() -> None:
+                risk_holder.clear()
+                with risk_holder:
+                    risk_table()
 
-# ---- 首屏耗时展示（计划 §11 W5：首屏 < 3 秒）----
-_elapsed = time.perf_counter() - _T0
-_st.info(f"⏱ 本次脚本执行耗时 **{_elapsed:.2f} 秒**（含缓存命中；验收线 3 秒）")
+            risk.on_value_change(refresh_risk)
+
+            ui.button("导出高危名单 CSV", icon="download",
+                      on_click=lambda: ui.download(
+                          churn[churn["risk_level"] == "高"][cols].to_csv(index=False).encode(),
+                          "high_risk_members.csv", "text/csv")).classes("mt-2")
+            ui.plotly(FIGS["churn_hist"]).classes("w-full mt-4")
+            if "top_shap_feature" in churn.columns:
+                dist = (churn["top_shap_feature"].value_counts().head(15)
+                        .rename_axis("特征").reset_index(name="会员数"))
+                ui.label("归因特征分布（逐会员 Top 归因）").classes("text-h6 mt-4")
+                df_table(dist, pagination=15)
+
+        # ---------------- 自助明细 ----------------
+        with ui.tab_panel(t5):
+            ui.label("自助明细查询").classes("text-h6")
+            ui.label("按门店 / 客群 / 月份筛选 mart 明细，可导出 CSV；只读不重算。") \
+                .classes("text-grey text-xs")
+            src = ui.toggle(["会员明细", "月度经营"], value="会员明细").classes("my-2")
+            detail_table = None  # noqa: F841  （占位：下方闭包重建）
+
+            with ui.row().classes("w-full gap-4"):
+                filter_box = ui.row().classes("gap-4")
+                result = ui.column().classes("w-full gap-2")
+
+            def render_detail() -> None:
+                result.clear()
+                filter_box.clear()
+                if src.value == "会员明细":
+                    prof = DATA["mart_member_profile"]
+                    with filter_box:
+                        stores = sorted(prof["store_id"].dropna().unique())
+                        segs2 = sorted(prof["rfm_segment"].dropna().unique())
+                        f_store = ui.select(stores, value=stores, multiple=True,
+                                            label="门店", with_input=True)
+                        f_seg = ui.select(segs2, value=segs2, multiple=True,
+                                          label="客群", with_input=True)
+                    view = prof[prof["store_id"].isin(f_store.value)
+                                & prof["rfm_segment"].isin(f_seg.value)]
+                    for w in (f_store, f_seg):
+                        w.on_value_change(lambda: render_detail())
+                else:
+                    mon = monthly.assign(month_str=months)
+                    with filter_box:
+                        f_month = ui.select(months.tolist(), value=months.tolist(),
+                                            multiple=True, label="月份", with_input=True)
+                    view = mon[mon["month_str"].isin(f_month.value)]
+                    f_month.on_value_change(lambda: render_detail())
+                with result:
+                    ui.label(f"筛选结果行数：{len(view):,}").classes("text-h6")
+                    df_table(view.drop(columns=["month_str"], errors="ignore"),
+                             pagination=20)
+                    ui.button("导出筛选结果 CSV", icon="download",
+                              on_click=lambda v=view: ui.download(
+                                  v.to_csv(index=False).encode(),
+                                  "mart_detail.csv", "text/csv"))
+
+            src.on_value_change(lambda: render_detail())
+            render_detail()
+
+    ui.separator()
+    ui.label(f"数据目录 {MARTS} ｜ 口径单一真相源 retailinsight/features/") \
+        .classes("text-xs text-grey p-2")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="retailinsight.dashboard")
+    parser.add_argument("--port", type=int, default=8501)
+    args = parser.parse_args()
+
+    _load()
+    _build_figs()
+    ui.run(title="RetailInsight 商超会员画像看板", port=args.port,
+           show=False, reload=False, favicon="🛒")
+
+
+if __name__ in {"__main__", "__mp_main__"}:
+    main()

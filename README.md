@@ -71,8 +71,8 @@
 | 分块流式生成 | 20 万会员 / 1,200 万明细 **5.2s** 完成，峰值内存 ≈1.0GB、落盘 108MB |
 | DuckDB 星型模型 | SQL 版 RFM 与 pandas 版 **35,650 行零差异** |
 | 明细分区 | 按月分区，读最近 3 个月仅占全量 **20.2%** |
-| 测试 | **241 个用例 / 覆盖率 83.84%**，含 Streamlit `AppTest` 看板端到端 + 真实浏览器交互验证 |
-| 看板 | Streamlit 5 页，plotly 点选下钻 + 自助明细查询，首屏实测 **0.51s** |
+| 测试 | **240+ 个用例 / 覆盖率 83%+**，含看板 HTTP 冒烟 + 真实浏览器全交互 E2E |
+| 看板 | NiceGUI（Vue/Quasar）5 页，plotly 点选下钻 + 自助明细查询，暗色主题 |
 
 ### 交付物
 
@@ -126,7 +126,7 @@ make test                     # 241 个用例
 make cov                      # 覆盖率明细
 
 # 5) 看板
-make dashboard                # = streamlit run retailinsight/dashboard/app.py
+make dashboard                # = python -m retailinsight.dashboard.app（NiceGUI）
 
 # 6) 分析 Notebook（5 个，均已执行并保存输出）
 python scripts/build_notebooks.py && jupyter lab notebooks/

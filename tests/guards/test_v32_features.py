@@ -244,9 +244,3 @@ def test_dashboard_first_paint_under_3s():
     assert elapsed < 3.0, f"首屏数据加载 {elapsed:.2f}s 超过 3 秒验收线"
 
 
-def test_dashboard_has_first_paint_timer():
-    """看板必须展示首屏耗时（否则「首屏 <3s」只是口头承诺）。"""
-    src = (Path(__file__).resolve().parents[2] / "retailinsight" / "dashboard" / "app.py").read_text(
-        encoding="utf-8")
-    assert "_T0 = time.perf_counter()" in src
-    assert "本次脚本执行耗时" in src

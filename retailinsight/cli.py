@@ -13,7 +13,7 @@ Stage 依赖顺序（`all` 按此顺序执行）：
 - `warehouse` 建 DuckDB 星型模型，并用 SQL 重算 RFM 与 pandas 版做一致性断言
 - `cards`   产出客群画像卡片（reports/客群画像.md）
 - `segment_compare` 产出规则法 vs 聚类法差异论证（reports/客群方法差异论证.md）
-- `dashboard` 起 Streamlit 看板（**交互式、会阻塞**，因此不进 `all`）
+- `dashboard` 起 NiceGUI 看板（**交互式、会阻塞**，因此不进 `all`）
 """
 import argparse
 import time
@@ -170,16 +170,17 @@ def stage_reports() -> None:
 
 
 def stage_dashboard(port: int = 8501) -> None:
-    """起 Streamlit 看板（阻塞直到 Ctrl+C）。计划 §3.1 的 `dashboard` stage。"""
+    """起 NiceGUI 看板（阻塞直到 Ctrl+C）。计划 §3.1 的 `dashboard` stage。
+
+    v4.0 起前端从 Streamlit 换为 NiceGUI（Vue/Quasar 组件，现代 Material 风格、
+    原生暗色模式、plotly 选点事件），仍由本 stage 统一拉起。
+    """
     import subprocess
     import sys
 
-    from retailinsight.settings import ROOT
 
-    # 看板脚本随包分发（retailinsight/dashboard/），不再放在仓库根目录
-    cmd = [sys.executable, "-m", "streamlit", "run",
-           str(ROOT / "retailinsight" / "dashboard" / "app.py"),
-           "--server.port", str(port), "--server.headless", "true"]
+    # 看板脚本随包分发（retailinsight/dashboard/），以模块方式启动
+    cmd = [sys.executable, "-m", "retailinsight.dashboard.app", "--port", str(port)]
     print("[dashboard] " + " ".join(cmd))
     subprocess.run(cmd, check=True)
 

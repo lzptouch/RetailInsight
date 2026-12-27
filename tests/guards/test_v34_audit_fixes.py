@@ -245,8 +245,12 @@ def test_dashboard_stage_registered_but_excluded_from_all():
     assert len(ALL_STAGES) == len(STAGES) - len(INTERACTIVE_STAGES)
 
 
-def test_dashboard_stage_launches_streamlit(monkeypatch):
-    """`--stage dashboard` 应拼出正确的 streamlit 命令（不真的起服务）。"""
+def test_dashboard_stage_launches_nicegui(monkeypatch):
+    """`--stage dashboard` 应拼出正确的看板启动命令（不真的起服务）。
+
+    v4.0 起看板从 Streamlit 换为 NiceGUI，以模块方式启动
+    （python -m retailinsight.dashboard.app --port N）。
+    """
     from retailinsight import cli
 
     captured: dict[str, list[str]] = {}
@@ -259,7 +263,5 @@ def test_dashboard_stage_launches_streamlit(monkeypatch):
     cli.stage_dashboard(port=8599)
 
     cmd = captured["cmd"]
-    assert "streamlit" in cmd and "run" in cmd
-    assert any("dashboard" in str(x) and str(x).endswith("app.py") for x in cmd)
-    assert "8599" in cmd
-    assert "--server.headless" in cmd
+    assert "-m" in cmd and "retailinsight.dashboard.app" in cmd
+    assert "--port" in cmd and "8599" in cmd
