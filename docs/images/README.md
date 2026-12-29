@@ -1,17 +1,21 @@
-# docs/images —— 仓库内唯一受跟踪的图表快照
+# docs/images —— README 看板截图
 
-本目录的 PNG 是 `reports/figures/` 生成图表的**入库快照**，仅供 `README.md` 与文档内嵌展示：
+本目录只保存 README 实际引用的看板截图，确保克隆仓库后可以直接预览最新前端界面。
+截图来自真实 NiceGUI 页面，不是设计稿，也不由 `make all` 自动生成。
 
-- `reports/figures/` 是**构建产物**（gitignore，由 `viz/charts.py` 经 `make all` 重新生成），不入库；
-- 本目录是**交付证据**（入库，保证 clone 后 README 有图）。
+| 文件 | 页面 | 路由 |
+| --- | --- | --- |
+| `dashboard_overview.png` | 经营驾驶舱 | `/` |
+| `dashboard_segments.png` | 客群分析 | `/segments` |
+| `dashboard_products.png` | 商品洞察 | `/products` |
+| `dashboard_churn.png` | 流失预警 | `/churn` |
+| `dashboard_explore.png` | 自助明细 | `/explore` |
 
-## 同步规则
+## 更新规则
 
-重跑流水线后若图表内容变化，把新图从 `reports/figures/` 覆盖到本目录（仅同步 README/文档实际引用的图，当前 4 张）：
+1. 先运行 `make all` 生成最新 mart，再运行 `make dashboard` 启动看板。
+2. 使用桌面浏览器、1440 × 1000 视口和默认暗色主题逐页检查并截图。
+3. 前端布局、路由、指标口径或数据基线变化后，同步更新对应截图与 README 描述。
+4. 只保留 README 实际引用的图片，避免旧截图继续造成误导。
 
-```bash
-cp reports/figures/01_gmv_trend.png reports/figures/05_segment_bar.png \
-   reports/figures/07_lift_curve.png reports/figures/12_rule_network.png docs/images/
-```
-
-新增文档插图时：优先直接引用本目录；不要往 `reports/figures/` 手工塞图（会被 `make all` 覆盖）。
+`reports/figures/` 仍是离线分析图的构建产物，与本目录的看板截图用途不同；两者不要混用。

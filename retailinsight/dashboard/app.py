@@ -133,10 +133,12 @@ def layout(active: str):
         ui.label("🛒").classes("text-h6")
         with ui.element("div").classes("flex flex-col leading-tight"):
             ui.label("RetailInsight 商超会员画像看板").classes("text-subtitle1 font-bold")
-            ui.label("只读决策支持 · 数据 marts T+1").classes("text-caption text-grey")
+            ui.label("只读决策支持 · 数据 marts T+1").classes(
+                "text-caption text-white opacity-80")
         ui.space()
         title_map = {p: t for p, _, t in NAV}
-        ui.chip(title_map.get(active, ""), icon="place", color="primary").props("outline dense")
+        ui.chip(title_map.get(active, ""), icon="place").classes(
+            "bg-white text-primary").props("dense")
         dark = ui.dark_mode(True)
         ui.switch("暗色", value=True).bind_value(dark).props("dense")
 

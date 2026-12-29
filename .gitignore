@@ -33,4 +33,8 @@ htmlcov/
 # quality/history/ 是按运行时间戳归档的质量快照（P1-2）：运行期产物，会无限增长，不入库。
 /reports/quality/history/
 
+# 内部分析与面试材料仅保留在本地，不上传；已跟踪文件需用 git rm --cached 移除。
+/docs/analysis/
+/docs/interview/
+
 .DS_Store

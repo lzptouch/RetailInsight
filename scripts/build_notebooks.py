@@ -34,7 +34,7 @@ _candidates = [Path.cwd(), *Path.cwd().parents]
 _root = next(p for p in _candidates if (p / "retailinsight" / "__init__.py").exists())
 if str(_root) not in sys.path:
     sys.path.insert(0, str(_root))
-print("项目根目录:", _root)
+print("项目根目录:", _root.name)  # 不把本机绝对路径写入已执行的 Notebook 输出
 """
 
 
@@ -60,7 +60,8 @@ EDA = [
 > 目标：摸清数据规模、质量与业务形态，并**回收计划 §4.2 预埋的关联锚点**。
 > 纪律：所有指标调用 `retailinsight`，不重算。"""),
     code("""import pandas as pd
-from retailinsight.io.loader import read_parquet, read_items
+
+from retailinsight.io.loader import read_items, read_parquet
 from retailinsight.settings import INTERIM_DIR, ITEMS_DIR
 
 pd.set_option("display.max_columns", 50)
@@ -98,8 +99,8 @@ print("非会员交易行:", int((txn["member_type"] != "会员").sum()))
     md("""## 1.3 埋点回收验证：4 组强关联商品组合
 > 生成器预埋的 4 组组合（计划 §4.2）必须在真实挖掘结果里被找回，
 > 这是「数据里确实有可被发现的故事」的证据。"""),
-    code("""from retailinsight.settings import MART_RULES
-from retailinsight.io.schema import ANCHOR_COMBOS
+    code("""from retailinsight.io.schema import ANCHOR_COMBOS
+from retailinsight.settings import MART_RULES
 
 rules = read_parquet(MART_RULES)
 print(f"共 {len(rules)} 条规则（lift>1.5）\\n")
@@ -123,8 +124,7 @@ monthly.tail(12)
 RFM = [
     md("""# 02 · RFM 与会员画像
 > 目标：把会员切成 8 个可运营的客群，并给出每个客群的画像特征。"""),
-    code("""import pandas as pd
-from retailinsight.io.loader import read_parquet
+    code("""from retailinsight.io.loader import read_parquet
 from retailinsight.settings import MART_PROFILE, MART_RFM
 
 rfm = read_parquet(MART_RFM)
@@ -133,9 +133,7 @@ print(f"mart_rfm: {rfm.shape}  mart_profile: {profile.shape}")
 """),
     md("""## 2.1 RFM 打分口径
 > 五分位打分 1~5，≥4 记「高」，再按 2×2×2 映射成 8 类客群。"""),
-    code("""from retailinsight.features.rfm import compute_rfm, score_rfm, assign_segment
-
-print(rfm[["recency_days", "frequency", "monetary", "r_score", "f_score", "m_score",
+    code("""print(rfm[["recency_days", "frequency", "monetary", "r_score", "f_score", "m_score",
            "rfm_segment"]].describe().round(2))
 """),
     md("""## 2.2 八类客群分布与 GMV 贡献"""),
@@ -166,6 +164,7 @@ else:
 """),
     md("""## 2.5 分群雷达图"""),
     code("""from retailinsight.viz import charts
+
 print(charts.segment_radar(profile, by="rfm_segment"))
 """),
 ]
@@ -175,6 +174,7 @@ CLUSTER = [
 > 目标：回答「会员除了 RFM 规则分群，还能不能被无监督地分成结构不同的群体」。
 > 关键结论见文末：**轮廓系数达标与否取决于特征空间，不取决于调参**。"""),
     code("""import pandas as pd
+
 from retailinsight.io.loader import read_items, read_parquet
 from retailinsight.settings import INTERIM_DIR, ITEMS_DIR, MART_CLUSTER, MART_RFM
 
@@ -186,8 +186,7 @@ products = read_parquet(INTERIM_DIR / "products.parquet")
     md("""## 3.1 候选特征空间
 > `base6` = 计划 §8.1 规定的 6 维；`rfm3` = 只含对人群有区分度的核心维度；
 > `rfm3_behavior` = 再叠加行为维度（周末占比 / 折扣敏感度 / 季节性强弱）。"""),
-    code("""from retailinsight.features.cluster_features import (CLUSTER_FEATURE_SPACES, ALL_FEATURES,
-                                                     build_cluster_features)
+    code("""from retailinsight.features.cluster_features import CLUSTER_FEATURE_SPACES, build_cluster_features
 from retailinsight.models.cluster import build_cluster_matrix, choose_k
 
 feats = build_cluster_features(rfm, txn, items, products)
@@ -245,6 +244,7 @@ RULES = [
     md("""# 04 · 关联规则挖掘
 > 目标：把「一起买」的商品组合变成可执行的陈列与捆绑策略。"""),
     code("""import pandas as pd
+
 from retailinsight.io.loader import read_parquet
 from retailinsight.settings import MART_RULES
 
@@ -293,25 +293,32 @@ CHURN = [
 > 目标：给每个会员一个流失概率，并给出可运营的名单与阈值依据。
 > **防泄漏是底线**：特征只用观察窗，标签只看标签窗。"""),
     code("""import json
+
 import pandas as pd
+
 from retailinsight.io.loader import read_parquet
 from retailinsight.settings import MART_CHURN, METRICS_CHURN_JSON
 
 metrics = json.loads(METRICS_CHURN_JSON.read_text(encoding="utf-8"))
-print("backend:", metrics["backend"])
+main_key = metrics["main_model"]
+main_label = {"gbdt": "GBDT", "random_forest": "RandomForest"}.get(main_key, main_key)
+print("GBDT backend:", metrics["backend"])
+print("主模型:", main_label)
+print("选型原因:", metrics["main_model_selection"]["reason"])
 print("时间切分:", metrics["split"])
 print("特征数:", metrics["n_features"])
-pd.DataFrame({"LR 基线": metrics["lr_baseline"], "GBDT 主模型": metrics["gbdt"],
+pd.DataFrame({"LR 基线": metrics["lr_baseline"], "GBDT 对照": metrics["gbdt"],
               "RandomForest": metrics["random_forest"]})
 """),
-    md("""## 5.1 验收线核对"""),
-    code("""gb, lr = metrics["gbdt"], metrics["lr_baseline"]
-upper = 1 / gb["base_rate"]
-print(f"AUC 增益: {gb['auc'] - lr['auc']:+.4f}（验收线 +0.03）→ "
-      f"{'达标' if gb['auc'] - lr['auc'] >= 0.03 else '未达标'}")
-print(f"KS: {gb['ks']:.4f}（验收线 ≥0.30）→ {'达标' if gb['ks'] >= 0.30 else '未达标'}")
-print(f"Lift@20%: {gb['lift_top20']:.2f} / 理论上限 {upper:.2f} = "
-      f"{gb['lift_top20'] / upper:.1%}（验收线 ≥85%）")
+    md("""## 5.1 主模型验收线核对"""),
+    code("""main, lr = metrics["main_model_metrics"], metrics["lr_baseline"]
+upper = 1 / main["base_rate"]
+print(f"主模型: {main_label}")
+print(f"AUC 增益: {main['auc'] - lr['auc']:+.4f}（验收线 +0.03）→ "
+      f"{'达标' if main['auc'] - lr['auc'] >= 0.03 else '未达标'}")
+print(f"KS: {main['ks']:.4f}（验收线 ≥0.30）→ {'达标' if main['ks'] >= 0.30 else '未达标'}")
+print(f"Lift@20%: {main['lift_top20']:.2f} / 理论上限 {upper:.2f} = "
+      f"{main['lift_top20'] / upper:.1%}（验收线 ≥85%）")
 """),
     md("""## 5.2 特征重要性（SHAP 或 permutation importance 降级）"""),
     code("""imp = pd.Series({k: v for k, v in metrics["feature_importance"].items() if k != "method"},
@@ -327,11 +334,12 @@ print(json.dumps(th, ensure_ascii=False, indent=2))
     code("""churn = read_parquet(MART_CHURN)
 print(f"打分覆盖 {len(churn):,} 人")
 print(churn["risk_level"].value_counts())
-print(f"\\nTop20 高危名单平均流失概率: {churn.nlargest(int(len(churn)*0.2), 'churn_prob')['churn_prob'].mean():.4f}")
+print(f"\\nTop 20% 名单平均流失概率: {churn.nlargest(int(len(churn)*0.2), 'churn_prob')['churn_prob'].mean():.4f}")
 print("\\n单会员归因字段:", [c for c in churn.columns if 'shap' in c.lower()])
 """),
     md("""## 5.5 概率分布"""),
     code("""from retailinsight.viz import charts
+
 print(charts.churn_hist(churn["churn_prob"].to_numpy()))
 print(charts.lift_curve(churn["churn"].to_numpy(), churn["churn_prob"].to_numpy()))
 """),

@@ -1,10 +1,10 @@
 """会员流失预测（P0 主打模型）。
 
-方法论（对应计划 §8.2，防泄漏是核心）：
-- 观察窗 270 天 + 标签窗 90 天，滚动 4 期 cohort
+方法论（防泄漏是核心）：
+- 观察窗 270 天 + 标签窗 90 天，滚动 5 期 cohort（3 期训练 / 1 期验证 / 1 期测试）
 - 特征只用观察窗内数据，标签只看标签窗，物理隔离
-- **训练/验证/测试三向时间切分**：前 2 期训练、第 3 期验证、末期测试，禁止随机切分
-- LR 可解释基线 + GBDT 主模型 + RandomForest 对照
+- **训练/验证/测试三向时间切分**：前 3 期训练、第 4 期验证、末期测试，禁止随机切分
+- LR 可解释基线 + GBDT / RandomForest 候选模型，按预设 AUC 验收线与 KS 选择主模型
   （本机无 libomp 时自动从 LightGBM 降级 sklearn HistGB）
 - 类别不平衡：GBDT 显式加权（LightGBM 用 scale_pos_weight，HistGB 用 class_weight）
 - 阈值调优：在验证集上按**业务成本最优**选风险分层切点，
@@ -54,7 +54,7 @@ except Exception:
     shap = None
     _HAS_SHAP = False
 
-#: 建模特征列（28 维，单一来源见 features/churn_features.py）
+#: 建模特征列（维度与顺序的单一来源见 features/churn_features.py）
 FEATURES = CHURN_FEATURES
 
 #: 验收线：主模型 AUC 至少要比 LR 基线高多少（计划 §8.2）
@@ -65,7 +65,7 @@ SHAP_SAMPLE = 5000
 
 
 def _gbdt(pos_weight: float = 1.0, **params):
-    """GBDT 主模型。pos_weight 用于处理类别不平衡。"""
+    """GBDT 候选模型。pos_weight 用于处理类别不平衡。"""
     if _HAS_LGBM:
         p = {"n_estimators": 300, "learning_rate": 0.05, "num_leaves": 31,
              "scale_pos_weight": pos_weight, "random_state": SEED, "verbose": -1}
@@ -351,7 +351,7 @@ def run_churn(reuse_model: bool = False) -> dict:
     p_lr = lr.predict_proba(scaler.transform(X_test))[:, 1]
     m_lr = evaluate(y_test, p_lr)
 
-    # GBDT 主模型（LightGBM 不可用时自动降级 sklearn HistGB）
+    # GBDT 候选模型（LightGBM 不可用时自动降级 sklearn HistGB）
     # 超参在验证集上选择，测试集不参与；--reuse-model 命中工件时整段跳过
     model_reused = False
     artifact = load_artifact("churn_gbdt", window) if reuse_model else None
@@ -467,7 +467,7 @@ def run_churn(reuse_model: bool = False) -> dict:
         json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     log.info("[churn] backend=%s", result["backend"])
     log.info("[churn] LR 基线: %s", m_lr)
-    log.info("[churn] GBDT 主模型: %s", m_gb)
+    log.info("[churn] GBDT 候选模型: %s", m_gb)
     log.info("[churn] RandomForest 对照: %s", m_rf)
     log.info("[churn] AUC 增益 vs LR = %+.4f (验收线 +0.03，%s)",
              result["auc_gain_vs_lr"], "达标" if result["auc_gain_reached"] else "未达标")

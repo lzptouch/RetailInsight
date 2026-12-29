@@ -1,6 +1,6 @@
 """v3.7 P0 工程基线批次的守卫测试（对齐计划 P0-1 ~ P0-4）。
 
-对应 `docs/analysis/14-功能差距分析与对齐计划.md` §五 P0 表的四项：
+本批次覆盖以下四项工程基线：
 
 1. **P0-1 日志**：cli.py 已接 ``setup_logging``，stage 边界有 INFO 打点；
    降级路径（shap 缺失 / CLV 简化法）走 ``logger.warning`` 而非 print。
